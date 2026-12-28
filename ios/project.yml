@@ -22,7 +22,7 @@ targets:
       - path: App
       - path: Shared
       - path: ../core
-        excludes: ["dv_server.*", "vendor/qrcodegen.*", "**/*.md"]
+        excludes: ["dv_server.*", "dv_http.*", "vendor/qrcodegen.*", "**/*.md"]
     dependencies: [{ target: DualViewBroadcast, embed: true }]
     settings:
       base:
@@ -51,7 +51,7 @@ targets:
       - path: Broadcast
       - path: Shared
       - path: ../core
-        excludes: ["dv_server.*", "vendor/qrcodegen.*", "**/*.md"]
+        excludes: ["dv_server.*", "dv_http.*", "vendor/qrcodegen.*", "**/*.md"]
     dependencies: [{ sdk: ReplayKit.framework }]
     settings:
       base:

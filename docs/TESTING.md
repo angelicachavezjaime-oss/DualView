@@ -14,6 +14,7 @@ The apps install on a real 3DS and iPad (through E-Sign), and pairing works betw
 | App memory on the 3DS side | Same to the byte after a 15-second and a 150-second session |
 | Swift pairing and streaming code | Compiled on Linux and run against the 3DS app |
 | Other Swift code (screens, camera, ReplayKit) | Compiles with Xcode 16.4. Not yet run on a device |
+| Website in Chrome 159, against the 3DS app in the emulator | Pairing, wrong code, streaming, a hidden tab, zoom, stop and reconnecting to a saved 3DS work |
 
 ## Your performance goals
 

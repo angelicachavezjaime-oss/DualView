@@ -38,6 +38,10 @@ VIEW_CHANGE sends the centre and zoom, not pixel edges. Both ends turn them into
 
 AUDIO is only sent to a 3DS that says it can play it, so older versions keep working. At most 200 ms waits on either side, and older sound is dropped.
 
+## From a web page
+
+Browsers can't open plain sockets, so the 3DS also listens for HTTP on port 5051. The page POSTs the same protocol bytes to `/t/<16 hex digits>`, one request at a time. Each reply is one byte (0 = open, 1 = closed, 2 = busy) and then whatever the 3DS has to send. `GET /` says whether DualView is there.
+
 ## Pairing and encryption
 
 1. Both sides hash a shared secret into a point on Curve25519. The secret is the 6-digit code, or a saved 32-byte key for a paired device.

@@ -13,6 +13,7 @@ extern "C" {
 #define DV_MAGIC        0x31565644u   // "DVV1" on the wire (little-endian)
 #define DV_VERSION      1
 #define DV_PORT         5050
+#define DV_WEB_PORT     5051
 #define DV_HEADER_SIZE  20
 #define DV_TAG_SIZE     16
 #define DV_MAX_FRAME    (160 * 1024)  // largest FRAME payload including tag
@@ -69,8 +70,11 @@ bool dv_equal32(const uint8_t a[32], const uint8_t b[32]);
 void dv_wipe(void *p, size_t n);
 
 // ---------------------------------------------------------------- connection
+// In-memory transport, used when messages travel inside HTTP requests.
+typedef struct { uint8_t *in; uint32_t in_cap, in_len, in_pos; uint8_t out[4096]; uint32_t out_len; } dv_pipe;
 typedef struct {
     int       fd;
+    dv_pipe  *pipe;           // used instead of fd when set
     bool      sealed;
     uint8_t   tx_key[32], rx_key[32];
     uint32_t  tx_seq, rx_seq;

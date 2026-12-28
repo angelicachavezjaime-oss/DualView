@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DualView: play on your computer, watch on your 3DS</title>
+<meta name="description" content="Show a computer game or window live on a Nintendo 3DS over your own Wi-Fi.">
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><img src="icon.png" alt="" width="40" height="40"><span>DualView</span></header>
+<main>
+  <section class="intro">
+    <h1>Your computer screen, on your 3DS</h1>
+    <p>Pick a game window and it plays live on the 3DS, straight over your Wi-Fi.</p>
+    <ol>
+      <li>Open DualView on the 3DS.</li>
+      <li>Type the address and code from its bottom screen.</li>
+      <li>Pick your game, then press A on the 3DS.</li>
+    </ol>
+  </section>
+  <section class="panel" aria-live="polite">
+    <div id="cannot" hidden><h2>Use a computer for this</h2><p id="cannot-why"></p></div>
+    <form id="form" novalidate>
+      <label for="host">3DS address</label>
+      <input id="host" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="192.168.1.19">
+      <div id="code-row">
+        <label for="code">Code</label>
+        <input id="code" inputmode="numeric" autocomplete="off" maxlength="7" placeholder="6 digits">
+      </div>
+      <p id="known" hidden>Already paired, no code needed. <button type="button" id="forget" class="link">Use a code instead</button></p>
+      <button id="go" class="main">Choose what to show</button>
+      <p id="note"></p>
+    </form>
+    <div id="live" hidden>
+      <div class="screens"><video id="preview" autoplay muted playsinline></video><div class="lower"><strong id="state"></strong><span id="detail"></span></div></div>
+      <button id="stop" class="main quiet">Stop sharing</button>
+    </div>
+  </section>
+</main>
+<footer>
+  <p>Works in Chrome and Edge on a computer. An iPad or iPhone can't share its screen from a website.</p>
+  <p>Your screen goes directly to the 3DS, encrypted. This website never receives it.</p>
+</footer>
+<script src="app.js" type="module"></script>
+</body>
+</html>

@@ -1,4 +1,5 @@
 #include "app.h"
+#include "../../core/dv_http.h"
 #include <arpa/inet.h>
 #include <malloc.h>
 #include <netinet/in.h>
@@ -14,6 +15,7 @@
 #define PAIR_MAGIC 0x31505644u
 
 static dv_server srv;
+static dv_http web;              // connections from the website
 // The network thread is the only one that touches srv. The screen thread reads
 // a copy and leaves commands, so a slow network can never freeze the buttons.
 static LightLock lock;           // guards info, view_cmd and cmds, held only briefly
@@ -54,15 +56,15 @@ static void check_network(void) {
     next_check = now + 1000;
     u32 wifi = 0;
     ACU_GetWifiStatus(&wifi);
-    if (!wifi) { if (ip.s_addr) { dv_server_net_down(&srv); ip.s_addr = 0; } return; }
+    if (!wifi) { if (ip.s_addr) { { dv_server_net_down(&srv); dv_http_down(&web); } ip.s_addr = 0; } return; }
     if (!soc_up) { soc_up = R_SUCCEEDED(socInit(soc, SOC_SIZE)); if (!soc_up) return; }
     struct in_addr a;
     a.s_addr = (in_addr_t)gethostid();
     if (a.s_addr == INADDR_NONE || a.s_addr == htonl(INADDR_LOOPBACK)) a.s_addr = 0;
     if (a.s_addr != ip.s_addr || (a.s_addr && srv.listen_fd < 0)) {
-        dv_server_net_down(&srv);
+        { dv_server_net_down(&srv); dv_http_down(&web); }
         ip = a;
-        if (ip.s_addr && !dv_server_listen(&srv, DV_PORT)) ip.s_addr = 0;
+        if (ip.s_addr && (!dv_server_listen(&srv, DV_PORT) || !dv_http_listen(&web, DV_WEB_PORT))) ip.s_addr = 0;
     }
 }
 
@@ -103,7 +105,7 @@ static void loop(void *arg) {
     while (!quit) {
         beat = dv_now_ms();
         if (sleeping) {
-            if (soc_up) { dv_server_net_down(&srv); socExit(); soc_up = false; ip.s_addr = 0; }
+            if (soc_up) { dv_server_net_down(&srv); dv_http_down(&web); socExit(); soc_up = false; ip.s_addr = 0; }
             LightEvent_Signal(&asleep);
             svcSleepThread(100000000LL);
             continue;
@@ -114,6 +116,7 @@ static void loop(void *arg) {
             dv_server_pause(&srv, frozen || suspended);
             uint32_t id, ts; int ms; bool ok;
             while (decode_pop_ack(&id, &ts, &ms, &ok)) dv_server_ack(&srv, id, ts, ms, ok);
+            dv_http_tick(&web, &srv);
             dv_server_tick(&srv);
         }
         publish();
@@ -127,11 +130,13 @@ bool net_start(bool new3ds, bool sound, char *err, size_t n) {
     LightEvent_Init(&asleep, RESET_ONESHOT);
     acInit();
     soc = memalign(0x1000, SOC_SIZE);
-    if (!soc) { snprintf(err, n, "Not enough memory. Restart the console."); return false; }
+    uint8_t *body = memalign(16, DV_HTTP_BODY);
+    if (!soc || !body) { snprintf(err, n, "Not enough memory. Restart the console."); return false; }
     if (!dv_server_init(&srv, decode_spare(), new3ds ? "New Nintendo 3DS" : "Nintendo 3DS", new3ds)) {
         snprintf(err, n, "No secure random numbers available.\nUpdate Luma3DS and reinstall DualView.");
         return false;
     }
+    dv_http_init(&web, body);
     srv.on_frame = decode_push;
     if (sound) srv.on_audio = audio_packet;
     load_paired();
@@ -147,7 +152,7 @@ void net_stop(void) {
     quit = true;
     if (thread) { threadJoin(thread, 6000000000ULL); threadFree(thread); }
     dv_server_disconnect(&srv);
-    dv_server_net_down(&srv);
+    { dv_server_net_down(&srv); dv_http_down(&web); }
     if (soc_up) socExit();
     acExit();
 }

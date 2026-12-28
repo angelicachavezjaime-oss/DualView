@@ -11,7 +11,7 @@ BANNER  ?= bannertool
 ARCH    := -march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft
 CFLAGS  := -std=gnu11 -g -O3 -Wall -Wextra -mword-relocations -ffunction-sections -fdata-sections -ffast-math $(ARCH) \
            -D__3DS__ -I$(CTRU)/include -I$(PORT)/include
-SRC     := $(wildcard source/*.c) ../core/dv_proto.c ../core/dv_image.c ../core/dv_audio.c ../core/dv_server.c ../core/vendor/monocypher.c ../core/vendor/qrcodegen.c
+SRC     := $(wildcard source/*.c) ../core/dv_proto.c ../core/dv_wire.c ../core/dv_view.c ../core/dv_http.c ../core/dv_image.c ../core/dv_audio.c ../core/dv_server.c ../core/vendor/monocypher.c ../core/vendor/qrcodegen.c
 OBJ     := $(patsubst %.c,build/%.o,$(notdir $(SRC)))
 VPATH   := source:../core:../core/vendor
 TITLE   := DualView

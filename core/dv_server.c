@@ -27,12 +27,9 @@ bool dv_server_init(dv_server *s, uint8_t *rx, const char *name, bool n3ds) {
     return dv_server_new_code(s);
 }
 
-bool dv_server_listen(dv_server *s, uint16_t port) {
-    if (s->listen_fd >= 0) close(s->listen_fd);
-    s->port = port;
+int dv_listen(uint16_t port) {
     int fd = socket(AF_INET, SOCK_STREAM, 0), one = 1, buf = 64 * 1024;
-    s->listen_fd = -1;
-    if (fd < 0) return false;
+    if (fd < 0) return -1;
     setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
     setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &buf, sizeof buf);
     struct sockaddr_in a;
@@ -43,8 +40,20 @@ bool dv_server_listen(dv_server *s, uint16_t port) {
 #else
     a.sin_addr.s_addr = htonl(INADDR_ANY);
 #endif
-    if (bind(fd, (struct sockaddr *)&a, sizeof a) || listen(fd, 2) || !dv_set_nonblocking(fd)) { close(fd); return false; }
-    s->listen_fd = fd;
+    if (bind(fd, (struct sockaddr *)&a, sizeof a) || listen(fd, 4) || !dv_set_nonblocking(fd)) { close(fd); return -1; }
+    return fd;
+}
+bool dv_server_listen(dv_server *s, uint16_t port) {
+    if (s->listen_fd >= 0) close(s->listen_fd);
+    s->port = port;
+    s->listen_fd = dv_listen(port);
+    return s->listen_fd >= 0;
+}
+bool dv_server_attach(dv_server *s, dv_pipe *pipe) {
+    if (s->step) return false;
+    dv_conn_init(&s->c, -1, s->c.rx);
+    s->c.pipe = pipe;
+    s->step = 1; s->step_since = dv_now_ms();
     return true;
 }
 

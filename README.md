@@ -76,6 +76,12 @@ Off by default. Turn on **Send microphone** in the phone app, tap **Start sharin
 
 The 3DS needs a DSP firmware dump to play sound. If its pairing screen says it was not found, press L + Down + SELECT for the Luma3DS menu, open **Miscellaneous options**, choose **Dump DSP firmware**, and reopen DualView.
 
+## From a computer, with the website
+
+The `web/` folder is a website that shows a computer window on the 3DS. It needs Chrome or Edge on a computer and DualView 1.2.0 or newer on the 3DS. Phones and tablets can't use it, because their browsers don't let websites see the screen.
+
+To put it on Vercel, import this repository, set **Root Directory** to `web`, and deploy. There is nothing to build. The picture goes from the browser straight to the 3DS (port 5051) with the same pairing and encryption as the app. Vercel only serves the page.
+
 ## If something goes wrong
 
 | Problem | Try |

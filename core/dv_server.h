@@ -44,6 +44,8 @@ typedef struct dv_server {
 bool dv_server_init(dv_server *s, uint8_t *rxbuf, const char *name, bool is_new3ds);
 bool dv_server_new_code(dv_server *s);
 bool dv_server_listen(dv_server *s, uint16_t port); // (re)opens the socket
+int  dv_listen(uint16_t port);                      // non-blocking listening socket, or -1
+bool dv_server_attach(dv_server *s, dv_pipe *pipe); // new connection over HTTP; false if busy
 void dv_server_net_down(dv_server *s);              // network vanished (sleep)
 void dv_server_tick(dv_server *s);
 void dv_server_approve(dv_server *s, bool yes);
