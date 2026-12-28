@@ -12,6 +12,7 @@ struct HomeView: View {
                 if !model.hasExtension { extensionWarning } else if !model.linkWorks { linkWarning }
                 if let viewer = model.settings.viewer {
                     sharing(with: viewer)
+                    progress
                     savedViewers
                 } else {
                     welcome
@@ -57,6 +58,21 @@ struct HomeView: View {
         }
     }
 
+    @ViewBuilder private var progress: some View {
+        if model.captureIsSilent {
+            Section {
+                Label("The screen capture part isn't running", systemImage: "exclamationmark.triangle.fill").foregroundColor(.orange)
+                Text("iOS is capturing the screen, but DualView's capture part hasn't started. Tap Stop Broadcast and restart this device. If this comes back, the app's signature is blocking it, and another installer is needed.")
+                    .font(.subheadline)
+            }
+        }
+        if !model.steps.isEmpty {
+            Section("What's happening") {
+                ForEach(model.steps) { step in Text(step.signal.text).font(.subheadline) }
+            }
+        }
+    }
+
     private var savedViewers: some View {
         Section("Saved 3DS systems") {
             ForEach(model.settings.viewers) { viewer in
@@ -98,7 +114,7 @@ struct HomeView: View {
         } header: {
             Text("Options")
         } footer: {
-            Text("With Send microphone on, tap the microphone on the broadcast screen before you start. Your voice plays on the 3DS. Keep the two apart or use headphones on the 3DS to avoid an echo.\n\nUse Flip landscape if the picture is upside down when you turn this device sideways. It applies the next time you start sharing.")
+            Text("With Send microphone on, tap the microphone on the broadcast screen before you start. Your voice plays on the 3DS. Keep the two apart or use headphones on the 3DS to avoid an echo.\n\nUse Flip landscape if the picture is upside down when you turn this device sideways. It applies the next time you start sharing.\n\nVersion \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")")
         }
     }
 

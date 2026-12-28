@@ -128,15 +128,19 @@ final class Store {
     // MARK: Extension
 
     func settingsForBroadcast() -> Settings? {
-        if group != nil { return usable(read("settings.json", in: group)) }
+        if group != nil, let found = usable(read("settings.json", in: group)) { Signal.pairingFromGroup.post(); return found }
         for _ in 0..<4 {
             if let data = LocalLink.send(LocalLink.askForSettings), let fresh = usable(decode(data)) {
                 write(fresh, "settings.json", in: own)
+                Signal.pairingFromApp.post()
                 return fresh
             }
             dv_sleep_ms(250)
         }
-        return usable(SharedKeychain.load().flatMap { decode($0) }) ?? usable(read("settings.json", in: own))
+        if let found = usable(SharedKeychain.load().flatMap({ decode($0) })) { Signal.pairingFromKeychain.post(); return found }
+        if let found = usable(read("settings.json", in: own)) { Signal.pairingFromLastTime.post(); return found }
+        Signal.noPairing.post()
+        return nil
     }
 
     func save(_ status: SharingStatus) {

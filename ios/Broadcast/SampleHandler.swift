@@ -25,7 +25,15 @@ final class SampleHandler: RPBroadcastSampleHandler {
     private var lastAcked: UInt32 = 0
     private var lastTick = Date()
 
+    private var sawPicture = false
+
+    override init() {
+        super.init()
+        Signal.launched.post()
+    }
+
     override func broadcastStarted(withSetupInfo setupInfo: [String: NSObject]?) {
+        Signal.started.post()
         guard let settings = Store.shared.settingsForBroadcast(), let viewer = settings.viewer else {
             return fail("Open DualView, pair with your 3DS, and keep DualView on screen until sharing starts.")
         }
@@ -58,6 +66,10 @@ final class SampleHandler: RPBroadcastSampleHandler {
         let format = CVPixelBufferGetPixelFormatType(pixels)
         let fullRange = format == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange
         guard fullRange || format == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange else { return }
+        if !sawPicture {
+            sawPicture = true
+            Signal.firstPicture.post()
+        }
         CVPixelBufferLockBaseAddress(pixels, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(pixels, .readOnly) }
         guard let luma = CVPixelBufferGetBaseAddressOfPlane(pixels, 0),
@@ -119,14 +131,45 @@ final class SampleHandler: RPBroadcastSampleHandler {
     }
 
     private func handle(_ event: Sender.Event) {
+        signal(for: event.state).post()
+        if event.ended { problem(for: event.status)?.post() }
         update { $0.state = Int(event.state.rawValue); $0.problem = Int(event.status.rawValue) }
         guard event.ended, event.status != DV_E_USER_STOPPED else { return }
         // Off the engine's thread: finishing leads to shutDown, which waits for that thread.
         DispatchQueue.main.async { [weak self] in self?.fail(Sender.describe(event.status)) }
     }
 
+    private func signal(for state: dv_sender_state) -> Signal {
+        switch state {
+        case DV_S_CONNECTING: return .connecting
+        case DV_S_APPROVAL: return .approval
+        case DV_S_STREAMING: return .streaming
+        case DV_S_PAUSED: return .paused
+        case DV_S_RECONNECTING: return .reconnecting
+        default: return .ended
+        }
+    }
+
+    private func problem(for status: dv_status) -> Signal? {
+        switch status {
+        case DV_E_USER_STOPPED, DV_E_VIEWER_STOPPED: return nil
+        case DV_E_UNREACHABLE: return .unreachable
+        case DV_E_LOST: return .lost
+        case DV_E_NOT_PAIRED: return .notPaired
+        case DV_E_BUSY: return .busy
+        case DV_E_DENIED: return .denied
+        case DV_E_APPROVAL_TIMEOUT: return .timedOut
+        default: return .otherProblem
+        }
+    }
+
     private func tick() {
         guard let sender else { return }
+        // repeated every second so the app catches up after being in the background
+        lock.lock()
+        let state = dv_sender_state(rawValue: UInt32(status.state))
+        lock.unlock()
+        signal(for: state).post()
         let stats = sender.stats, now = Date()
         let rate = Double(stats.acked &- lastAcked) / max(0.1, now.timeIntervalSince(lastTick))
         lastAcked = stats.acked
@@ -155,6 +198,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
     }
 
     private func shutDown() {
+        Signal.stopped.post()
         finished = true
         timer?.cancel()
         timer = nil

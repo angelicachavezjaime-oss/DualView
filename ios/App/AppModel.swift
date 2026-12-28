@@ -25,6 +25,9 @@ final class AppModel: ObservableObject {
     init() {
         settings = Store.shared.loadSettings()
         if settings.deviceName.isEmpty { settings.deviceName = UIDevice.current.name }
+        Signal.listen { [weak self] signal in
+            MainActor.assumeIsolated { self?.heard(signal) }
+        }
     }
 
     func open(_ url: URL) { pendingLink = PairingLink(url.absoluteString) }
@@ -36,7 +39,38 @@ final class AppModel: ObservableObject {
 
     func cameForward() { linkWorks = Store.shared.openLink(settings) }
     func wentAway() { Store.shared.closeLink() }
-    func refreshStatus() { status = Store.shared.loadStatus() }
+    func refreshStatus() {
+        status = Store.shared.loadStatus()
+        checkCapture()
+    }
+
+    // MARK: Progress
+
+    struct Step: Identifiable, Equatable {
+        let id = UUID()
+        let signal: Signal
+        let time = Date()
+    }
+    @Published var steps: [Step] = []
+    @Published var captureIsSilent = false
+    private var capturedSince: Date?
+    private var lastSignal = Date.distantPast
+
+    private func heard(_ signal: Signal) {
+        lastSignal = Date()
+        if signal == .launched || (signal == .started && steps.last?.signal != .launched) { steps = [] }
+        if steps.last?.signal != signal { steps = Array((steps + [Step(signal: signal)]).suffix(12)) }
+    }
+
+    /// iOS says the screen is captured, yet the extension has not said a word.
+    private func checkCapture() {
+        guard UIScreen.main.isCaptured else { capturedSince = nil; captureIsSilent = false; return }
+        let since = capturedSince ?? Date()
+        capturedSince = since
+        captureIsSilent = Date().timeIntervalSince(since) > 6 && Date().timeIntervalSince(lastSignal) > 6
+    }
+
+    // MARK: Microphone
 
     @Published var microphoneDenied = false
     func setMicrophone(_ on: Bool) {
