@@ -96,6 +96,7 @@ static bool session_input(u32 down, u32 held) {
     if (down & KEY_B) reset_view();
     if (down & KEY_Y) ui.view.preset = (ui.view.preset + 1) % DV_PRESET_END;
     if (down & KEY_X) set_frozen(!ui.frozen);
+    if (down & KEY_DDOWN) { ui.muted = !ui.muted; audio_mute(ui.muted); }
     if (down & KEY_SELECT) ui.stats = !ui.stats;
     if ((held & (KEY_L | KEY_R)) && ui.view.mode != DV_SIDEWAYS) {
         if (ui.view.mode != DV_ZOOM) { // carry on from the size on screen now
@@ -137,7 +138,7 @@ int main(void) {
     osSetSpeedupEnable(true);
     ptmuInit();
     char err[128] = "Not enough memory. Restart the console.";
-    if (!decode_start(ui.new3ds) || !net_start(ui.new3ds, err, sizeof err)) { fatal(err); decode_stop(); ptmuExit(); gfxExit(); return 1; }
+    if (!decode_start(ui.new3ds) || !net_start(ui.new3ds, ui.sound = audio_start(), err, sizeof err)) { fatal(err); decode_stop(); ptmuExit(); gfxExit(); return 1; }
     aptHook(&hook, on_apt, NULL);
     C3D_Init(C3D_DEFAULT_CMDBUF_SIZE);
     C2D_Init(C2D_DEFAULT_MAX_OBJECTS);
@@ -189,7 +190,7 @@ int main(void) {
             break; }
         case DV_V_CONNECTED:
             if (down & KEY_START) { net_disconnect(); break; }
-            if (session_input(down, held) || (down & (KEY_X | KEY_SELECT))) top_dirty = bottom_dirty = true;
+            if (session_input(down, held) || (down & (KEY_X | KEY_SELECT | KEY_DDOWN))) top_dirty = bottom_dirty = true;
             break;
         case DV_V_RECONNECTING: if (down & KEY_START) net_disconnect(); break;
         case DV_V_ENDED: if (down & (KEY_A | KEY_START | KEY_TOUCH)) net_dismiss(); break;
@@ -208,6 +209,8 @@ int main(void) {
             bottom_dirty = true;
         }
 
+        bool mic = live && audio_live();
+        if (mic != ui.mic) { ui.mic = mic; bottom_dirty = true; }
         picture p, o;
         bool have = decode_take(&p), have_o = decode_take_overview(&o);
         if (have && (ui.frozen || !live)) { decode_give_back(); have = false; }
@@ -261,6 +264,7 @@ int main(void) {
     if (last == DV_V_CONNECTED) perf_end();
     aptUnhook(&hook);
     net_stop();
+    audio_stop();
     decode_stop();
     ui_exit();
     C2D_Fini(); C3D_Fini();

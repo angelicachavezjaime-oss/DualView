@@ -82,7 +82,7 @@ void ui_top(const ui_model *m) {
         }
         if (n->just_paired) { snprintf(b, sizeof b, "Paired with %s.", n->peer); text(30, 204, 0.55f, TEAL, 0, 0, b); }
         else if (m->low_battery) text(30, 204, 0.5f, WARN, 0, 0, "Low battery. Plug in the 3DS soon.");
-        else text(30, 204, 0.45f, MUTED, 0, 0, "Encrypted, and only on your own network.  v1.0.2");
+        else text(30, 204, 0.45f, MUTED, 0, 0, "Encrypted, and only on your own network.  v1.1.0");
         break;
     case DV_V_APPROVE:
         text(200, 66, 0.8f, INK, C2D_AlignCenter, 360, n->peer);
@@ -133,6 +133,7 @@ void ui_bottom(const ui_model *m) {
             text(178, 118, 0.45f, MUTED, 0, 0, b);
             if (n->paired_count) { snprintf(b, sizeof b, "%d saved device%s", n->paired_count, n->paired_count == 1 ? "" : "s"); text(178, 146, 0.45f, MUTED, 0, 0, b); text(178, 160, 0.45f, MUTED, 0, 0, "X: forget all"); }
         }
+        if (!m->sound) text(160, 188, 0.42f, MUTED, C2D_AlignCenter, 0, "No microphone sound: DSP firmware not found");
         rect(0, 210, 320, 30, PANEL);
         text(160, 217, 0.5f, MUTED, C2D_AlignCenter, 0, "Hold START to close DualView");
         break;
@@ -149,6 +150,7 @@ void ui_bottom(const ui_model *m) {
         break;
     default: {
         text(12, 10, 0.5f, INK, 0, 0, n->peer);
+        if (m->mic) text(308, 11, 0.45f, m->muted ? WARN : TEAL, C2D_AlignRight, 0, m->muted ? "Mic muted" : "Mic on");
         float x, y, w, h;
         rect(MAP_X, MAP_Y, MAP_S, MAP_S, PANEL);
         if (m->src_w) {
@@ -165,7 +167,7 @@ void ui_bottom(const ui_model *m) {
         if (m->stats) {
             snprintf(b, sizeof b, "%.1f fps\n%d ms delay\n%.0f KB/s\nJPEG quality %d\nDecode %d ms\nPing %d ms", m->fps, m->latency, m->kbps, m->quality, m->decode_ms, n->rtt);
             text(174, 84, 0.45f, MUTED, 0, 0, b);
-        } else text(174, 84, 0.45f, MUTED, 0, 0, "Circle Pad  move\nL / R  zoom\nB  reset view\nX  freeze\nY  picture quality\nSELECT  numbers");
+        } else text(174, 84, 0.45f, MUTED, 0, 0, "Circle Pad  move\nL / R  zoom\nB  reset view\nX  freeze\nY  picture quality\nSELECT  numbers\nDown  mute mic");
         text(174, 172, 0.45f, m->low_battery ? WARN : MUTED, 0, 0, m->frozen ? "Frozen: press X" : n->peer_paused ? "Paused on the phone" : m->low_battery ? "Low battery" : "");
         rect(0, 210, 320, 30, PANEL);
         text(160, 217, 0.5f, MUTED, C2D_AlignCenter, 0, "A  change view      START  stop");

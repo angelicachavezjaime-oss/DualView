@@ -115,7 +115,7 @@ static dv_paired *remember(dv_server *s) {
 static void begin_session(dv_server *s) {
     dv_paired *p = remember(s);
     if (!p || !send_result(s, DV_APPROVED, 0, p->key)) { end(s, DV_E_LOST); return; }
-    uint8_t b[4 + DV_TAG_SIZE] = { s->is_new3ds, s->view.preset, 30, 0 };
+    uint8_t b[4 + DV_TAG_SIZE] = { s->is_new3ds, s->view.preset, 30, s->on_audio ? DV_CAN_AUDIO : 0 };
     dv_conn_send(&s->c, DV_CONFIG, 0, 0, b, 4);
     s->view_dirty = true; s->peer_paused = false; s->paused_sent = false;
     s->last_view = s->last_ping = 0;
@@ -188,6 +188,8 @@ static void on_message(dv_server *s) {
         end(s, DV_E_USER_STOPPED);
     } else if (live && type == DV_PAUSE && n == 1) {
         s->peer_paused = p[0] != 0;
+    } else if (live && type == DV_AUDIO && n == DV_AUDIO_SIZE) {
+        if (s->on_audio) s->on_audio(s->ctx, p, n);
     } else if (live && type == DV_FRAME) {
         dv_frame_meta m;
         if (!dv_meta_read(&m, p, n)) { goodbye(s, DV_E_PROTOCOL); end(s, DV_E_PROTOCOL); return; }

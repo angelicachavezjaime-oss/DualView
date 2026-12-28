@@ -85,6 +85,10 @@ final class Sender {
         var image = image
         _ = dv_sender_submit(raw, &image)
     }
+    func submit(_ sound: dv_pcm) {
+        var sound = sound
+        dv_sender_submit_audio(raw, &sound)
+    }
     func pause(_ paused: Bool) { dv_sender_pause(raw, paused) }
     var stats: dv_sender_stats {
         var result = dv_sender_stats()

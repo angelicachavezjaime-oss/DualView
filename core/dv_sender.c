@@ -25,6 +25,10 @@ struct dv_sender {
     bool stop, paused, running;
     slot_t pending, cur;
     dv_sender_stats st;
+    int16_t mic[DV_AUDIO_SAMPLES * 5]; // under mx: at most 200 ms waiting
+    size_t mic_n;
+    dv_resampler resample;
+    bool can_audio;
     // worker only from here on
     dv_conn c;
     uint8_t *rx, *tx, *prev;
@@ -33,6 +37,7 @@ struct dv_sender {
     dv_view view;
     bool view_dirty, viewer_paused, have_key;
     dv_rate rate;
+    dv_adpcm adpcm;
     flight_t fly[DV_WINDOW];
     int inflight, last_q, rtt, latency;
     uint32_t next_id;
@@ -210,6 +215,7 @@ static dv_status handle(dv_sender *s) {
         return DV_OK;
     case DV_CONFIG:
         if (n != 4) return DV_E_PROTOCOL;
+        pthread_mutex_lock(&s->mx); s->can_audio = p[3] & DV_CAN_AUDIO; pthread_mutex_unlock(&s->mx);
         if (p[2] >= 5 && p[2] < s->rate.fps_max) { s->rate.fps_max = p[2]; if (s->rate.fps > p[2]) s->rate.fps = p[2]; }
         return DV_OK;
     case DV_PAUSE:
@@ -230,8 +236,28 @@ static dv_status handle(dv_sender *s) {
     }
 }
 
+static bool send_audio(dv_sender *s, bool wanted) {
+    int16_t pcm[DV_AUDIO_SAMPLES];
+    for (;;) {
+        pthread_mutex_lock(&s->mx);
+        if (!wanted) s->mic_n = 0;
+        bool have = s->mic_n >= DV_AUDIO_SAMPLES;
+        if (have) {
+            memcpy(pcm, s->mic, sizeof pcm);
+            s->mic_n -= DV_AUDIO_SAMPLES;
+            memmove(s->mic, s->mic + DV_AUDIO_SAMPLES, s->mic_n * 2);
+        }
+        pthread_mutex_unlock(&s->mx);
+        if (!have) return true;
+        uint8_t b[DV_AUDIO_SIZE + DV_TAG_SIZE];
+        dv_adpcm_encode(&s->adpcm, pcm, b);
+        if (!dv_conn_send(&s->c, DV_AUDIO, 0, (uint32_t)dv_now_ms(), b, DV_AUDIO_SIZE)) return false;
+    }
+}
+
 static dv_status stream(dv_sender *s) {
     bool sent_pause = false;
+    pthread_mutex_lock(&s->mx); s->mic_n = 0; s->can_audio = false; pthread_mutex_unlock(&s->mx);
     s->inflight = 0; s->view_dirty = true; s->viewer_paused = false; s->rtt = 0;
     s->last_overview = 0; s->src_changed = dv_now_ms(); s->last_ping = 0; s->next_due = 0;
     dv_rate_init(&s->rate, s->view.preset, s->cfg.fps_max ? s->cfg.fps_max : 30);
@@ -258,6 +284,7 @@ static dv_status stream(dv_sender *s) {
             if (!dv_conn_send(&s->c, DV_PING, 0, (uint32_t)now, b, 4)) return DV_E_LOST;
             s->last_ping = now;
         }
+        if (!send_audio(s, !paused && !s->viewer_paused)) return DV_E_LOST;
         int timeout = (int)(s->last_ping + PING_MS - now);
         bool can = !paused && !s->viewer_paused && s->inflight < DV_WINDOW;
         if (can && now < s->next_due) { can = false; if ((int)(s->next_due - now) < timeout) timeout = (int)(s->next_due - now); }
@@ -299,9 +326,8 @@ static dv_status stream(dv_sender *s) {
             if (s->last_q < s->rate.q_max && timeout > 100) timeout = 100;
         }
         struct pollfd p[2] = { { s->c.fd, POLLIN, 0 }, { s->wake[0], POLLIN, 0 } };
-        // new images only matter when one could be sent now
-        poll(p, can ? 2 : 1, timeout < 0 ? 0 : !can && timeout > 100 ? 100 : timeout);
-        if (can) drain(s);
+        poll(p, 2, timeout < 0 ? 0 : !can && timeout > 100 ? 100 : timeout);
+        drain(s);
     }
 }
 
@@ -377,6 +403,31 @@ bool dv_sender_submit(dv_sender *s, const dv_nv12 *im) {
     pthread_mutex_unlock(&s->mx);
     poke(s);
     return true;
+}
+
+void dv_sender_submit_audio(dv_sender *s, const dv_pcm *pcm) {
+    int16_t out[2048];
+    size_t frame = (size_t)(pcm->bits / 8 * pcm->channels), bytes = pcm->bytes;
+    if (!frame) return;
+    bool full = false;
+    pthread_mutex_lock(&s->mx);
+    for (const uint8_t *d = pcm->data; s->can_audio && bytes >= frame;) {
+        dv_pcm part = *pcm;
+        part.data = d;
+        part.bytes = bytes > frame * 1000 ? frame * 1000 : bytes; // at most 4000 out from 4 kHz
+        if (pcm->rate < 8000) part.bytes = bytes > frame * 500 ? frame * 500 : bytes;
+        size_t n = dv_resample(&s->resample, &part, out, 2048), room = sizeof s->mic / 2;
+        if (s->mic_n + n > room) { // too far behind: keep the newest sound
+            size_t drop = s->mic_n + n - room;
+            memmove(s->mic, s->mic + drop, (s->mic_n - drop) * 2);
+            s->mic_n -= drop;
+        }
+        memcpy(s->mic + s->mic_n, out, n * 2);
+        s->mic_n += n; d += part.bytes; bytes -= part.bytes;
+    }
+    full = s->mic_n >= DV_AUDIO_SAMPLES;
+    pthread_mutex_unlock(&s->mx);
+    if (full) poke(s);
 }
 
 void dv_sender_pause(dv_sender *s, bool v) {

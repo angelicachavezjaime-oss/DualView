@@ -1,3 +1,4 @@
+import CoreAudio
 import CoreMedia
 import CoreVideo
 import Foundation
@@ -10,6 +11,7 @@ import os
 final class SampleHandler: RPBroadcastSampleHandler {
     private var engine: Sender?
     private var flip = false
+    private var microphone = false
     private var finished = false
     private var timer: DispatchSourceTimer?
     private let lock = NSLock()
@@ -28,6 +30,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
             return fail("Open DualView, pair with your 3DS, and keep DualView on screen until sharing starts.")
         }
         flip = settings.flipLandscape
+        microphone = settings.sendMicrophone
         let handlers = Sender.Handlers(
             onEvent: { [weak self] event in self?.handle(event) },
             onPaired: { _, _ in })
@@ -49,6 +52,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
     override func broadcastFinished() { shutDown() }
 
     override func processSampleBuffer(_ sampleBuffer: CMSampleBuffer, with sampleBufferType: RPSampleBufferType) {
+        if sampleBufferType == .audioMic, microphone { return sendSound(sampleBuffer) }
         guard sampleBufferType == .video, let sender, CMSampleBufferDataIsReady(sampleBuffer),
               let pixels = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         let format = CVPixelBufferGetPixelFormatType(pixels)
@@ -69,6 +73,33 @@ final class SampleHandler: RPBroadcastSampleHandler {
         image.full_range = fullRange
         image.bt709 = usesBT709(pixels)
         sender.submit(image)
+    }
+
+    private func sendSound(_ sample: CMSampleBuffer) {
+        guard let sender, CMSampleBufferDataIsReady(sample), let block = CMSampleBufferGetDataBuffer(sample),
+              let description = CMSampleBufferGetFormatDescription(sample),
+              let format = CMAudioFormatDescriptionGetStreamBasicDescription(description)?.pointee,
+              format.mFormatID == kAudioFormatLinearPCM else { return }
+        var length = CMBlockBufferGetDataLength(block)
+        guard length > 0, length <= 1 << 20 else { return }
+        var bytes = [UInt8](repeating: 0, count: length)
+        guard CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: length, destination: &bytes) == noErr else { return }
+        var channels = Int(format.mChannelsPerFrame)
+        if format.mFormatFlags & kAudioFormatFlagIsNonInterleaved != 0, channels > 1 { // first channel only
+            length /= channels
+            channels = 1
+        }
+        bytes.withUnsafeBufferPointer { buffer in
+            var sound = dv_pcm()
+            sound.data = buffer.baseAddress
+            sound.bytes = length
+            sound.rate = Int32(format.mSampleRate)
+            sound.channels = Int32(channels)
+            sound.bits = Int32(format.mBitsPerChannel)
+            sound.is_float = format.mFormatFlags & kAudioFormatFlagIsFloat != 0
+            sound.big_endian = format.mFormatFlags & kAudioFormatFlagIsBigEndian != 0
+            sender.submit(sound)
+        }
     }
 
     private func orientation(of sample: CMSampleBuffer) -> Int32 {

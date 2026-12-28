@@ -49,6 +49,14 @@ struct Settings: Codable {
     var viewers: [Viewer] = []
     var selected: UUID?
     var flipLandscape = false
+    /// Optional so settings saved by older versions still load.
+    private var microphone: Bool?
+    var sendMicrophone: Bool {
+        get { microphone ?? false }
+        set { microphone = newValue }
+    }
+
+    init(clientID: Data) { self.clientID = clientID }
 
     var viewer: Viewer? { viewers.first { $0.id == selected } ?? viewers.first }
 

@@ -122,7 +122,7 @@ dv_status dv_header_read(dv_header *h, const uint8_t in[DV_HEADER_SIZE]) {
     h->length = dv_get32(in + 16);
     if (h->version != DV_VERSION) return DV_E_VERSION;
     if (h->type == 0 || h->type >= DV_TYPE_END) return DV_E_PROTOCOL;
-    if (h->length > (h->type == DV_FRAME ? DV_MAX_FRAME : DV_MAX_SMALL)) return DV_E_PROTOCOL;
+    if (h->length > (uint32_t)(h->type == DV_FRAME ? DV_MAX_FRAME : h->type == DV_AUDIO ? DV_MAX_AUDIO : DV_MAX_SMALL)) return DV_E_PROTOCOL;
     return DV_OK;
 }
 

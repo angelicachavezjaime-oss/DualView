@@ -29,6 +29,8 @@ typedef struct dv_server {
     // Called for every valid FRAME. Return a DV_MAX_FRAME buffer to take
     // ownership of data's buffer, or NULL to refuse the frame.
     uint8_t *(*on_frame)(void *ctx, const dv_frame_meta *m, uint32_t ts, uint8_t *buf, uint32_t len);
+    // Microphone packets. Leave NULL if this viewer cannot play sound.
+    void (*on_audio)(void *ctx, const uint8_t *data, uint32_t len);
     void *ctx;
     // internal
     int step;                         // 0 idle, 1 HELLO, 2 AUTH, 3 in session

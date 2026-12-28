@@ -105,6 +105,29 @@ static void test_views(void) {
     CHECK(1);
 }
 
+static void test_audio(void) {
+    printf("microphone\n");
+    for (int kind = 0; kind < 5; kind++) { // same tone in every layout iOS might use
+        int rate = kind == 3 ? 44100 : kind == 4 ? 8000 : 48000, ch = kind == 1 ? 2 : 1; bool fl = kind == 2, be = kind == 1 || kind == 3;
+        static uint8_t raw[48000 * 4]; size_t bytes = 0;
+        for (int i = 0; i < rate; i++) for (int c = 0; c < ch; c++) {
+            double v = sin(6.283185307 * 440 * i / rate) * .4; uint32_t u; int sz = fl ? 4 : 2;
+            if (fl) { float f = (float)v; memcpy(&u, &f, 4); } else u = (uint16_t)(int16_t)lrint(v * 32767);
+            for (int b = 0; b < sz; b++) raw[bytes + (size_t)(be ? sz - 1 - b : b)] = (uint8_t)(u >> (8 * b));
+            bytes += (size_t)sz;
+        }
+        dv_resampler rs = {0}; static int16_t out[17000]; size_t n = 0, fr = (size_t)(ch * (fl ? 4 : 2)) * 480;
+        for (size_t o = 0; o < bytes; o += fr) { dv_pcm p = { raw + o, bytes - o < fr ? bytes - o : fr, rate, ch, fl ? 32 : 16, fl, be }; n += dv_resample(&rs, &p, out + n, 17000 - n); }
+        CHECK(n >= 15990 && n <= 16010);
+        dv_adpcm st = {0}; double sig = 0, err = 0; int cross = 0; int16_t last = 0;
+        for (size_t o = 0; o + DV_AUDIO_SAMPLES <= n; o += DV_AUDIO_SAMPLES) { uint8_t b[DV_AUDIO_SIZE]; int16_t d[DV_AUDIO_SAMPLES]; dv_adpcm_encode(&st, out + o, b); CHECK(dv_adpcm_decode(b, sizeof b, d));
+            for (int i = 0; i < DV_AUDIO_SAMPLES; i++) { double e = d[i] - out[o + (size_t)i]; if (o) { err += e * e; sig += (double)out[o + (size_t)i] * out[o + (size_t)i]; } if (d[i] > 2000) { cross += last < 0; last = 1; } else if (d[i] < -2000) last = -1; } }
+        if (cross < 435 || cross > 445) printf("  kind %d: %d crossings, %.0f:1\n", kind, cross, sig / err); CHECK(cross >= 435 && cross <= 445); CHECK(sig / err > 300); // 440 Hz, better than 25 dB
+    }
+    uint8_t bad[DV_AUDIO_SIZE] = { 0, 0, 200 }; int16_t d[DV_AUDIO_SAMPLES]; CHECK(!dv_adpcm_decode(bad, sizeof bad, d)); CHECK(!dv_adpcm_decode(bad, 5, d));
+    dv_resampler rs = {0}; dv_pcm p = { bad, 100, 48000, 0, 16, false, false }; CHECK(dv_resample(&rs, &p, d, 10) == 0);
+}
+
 static void test_rate(void) {
     printf("rate control\n");
     dv_rate r; dv_rate_init(&r, DV_BALANCED, 30);
@@ -117,7 +140,7 @@ static void test_rate(void) {
 
 // ---- loopback viewer running on its own thread, like the 3DS network thread
 typedef struct {
-    dv_server s; pthread_t th; pthread_mutex_t mx; volatile bool stop, stall;
+    volatile int sounds; dv_server s; pthread_t th; pthread_mutex_t mx; volatile bool stop, stall;
     volatile int frames, overviews, auto_yes, slow_ms, maxq; dv_frame_meta last; int w, h;
     uint8_t *spare; struct { uint32_t id, ts; uint64_t due; } q[8]; int nq;
 } viewer_t;
@@ -129,6 +152,7 @@ static uint8_t *got(void *ctx, const dv_frame_meta *m, uint32_t ts, uint8_t *buf
     if (v->nq > v->maxq) v->maxq = v->nq;
     uint8_t *n = v->spare; v->spare = buf; return n;
 }
+static void got_audio(void *ctx, const uint8_t *d, uint32_t n) { int16_t o[DV_AUDIO_SAMPLES]; CHECK(dv_adpcm_decode(d, n, o)); ((viewer_t *)ctx)->sounds++; }
 static void *vloop(void *a) {
     viewer_t *v = a;
     while (!v->stop) {
@@ -144,7 +168,7 @@ static void *vloop(void *a) {
 }
 static viewer_t *viewer(uint16_t port) {
     viewer_t *v = calloc(1, sizeof *v); v->spare = malloc(DV_MAX_FRAME); pthread_mutex_init(&v->mx, NULL);
-    CHECK(dv_server_init(&v->s, malloc(DV_MAX_FRAME), "Test 3DS", false)); v->s.on_frame = got; v->s.ctx = v; v->auto_yes = 1;
+    CHECK(dv_server_init(&v->s, malloc(DV_MAX_FRAME), "Test 3DS", false)); v->s.on_frame = got; if (port != 5061) v->s.on_audio = got_audio; v->s.ctx = v; v->auto_yes = 1;
     CHECK(dv_server_listen(&v->s, port)); pthread_create(&v->th, NULL, vloop, v); return v;
 }
 static void viewer_free(viewer_t *v) { v->stop = true; pthread_join(v->th, NULL); dv_server_net_down(&v->s); free(v->s.c.rx); free(v->spare); free(v); }
@@ -209,6 +233,9 @@ static void test_stream(void) {
     CHECK(until(&l.state, DV_S_STREAMING, 3000));
     scene_t sc = sc_new(1290, 2796);
     for (int i = 0; i < 60; i++) { sc_draw(&sc, i); dv_sender_submit(s, &sc.img); dv_sleep_ms(8); }
+    static int16_t mic[48000]; dv_pcm pcm = { (uint8_t *)mic, 960, 48000, 1, 16, false, false };
+    for (int i = 0; i < 100; i++) { dv_sender_submit_audio(s, &pcm); dv_sleep_ms(10); }
+    CHECK(v->sounds >= 22 && v->sounds <= 25); pcm.bytes = sizeof mic; int had = v->sounds; dv_sender_submit_audio(s, &pcm); dv_sleep_ms(100); CHECK(v->sounds - had <= 5); // late sound is dropped
     dv_sleep_ms(700); int f = v->frames; CHECK(f >= 15); if (v->w != 110) printf("  %d frames %dx%d src %d state %d/%d ack %d\n", f, v->w, v->h, v->last.src_w, l.state, l.status, v->s.state); CHECK(v->last.src_w == 1290 && v->w == 110 && v->h == 240);
     CHECK(v->last.quality == 50);                                  // settled at full quality
     for (int i = 0; i < 20; i++) { dv_sender_submit(s, &sc.img); dv_sleep_ms(20); }
@@ -260,7 +287,7 @@ static void bench(void) {
 }
 int main(void) {
     setvbuf(stdout, NULL, _IOLBF, 0);
-    test_image(); test_views(); test_rate(); test_auth(); test_hostile(); test_stream(); test_local(); bench();
+    test_image(); test_views(); test_rate(); test_audio(); test_auth(); test_hostile(); test_stream(); test_local(); bench();
     printf("%d checks, %d failed\n", checks, fails);
     return fails != 0;
 }

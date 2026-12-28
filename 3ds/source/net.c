@@ -122,7 +122,7 @@ static void loop(void *arg) {
     }
 }
 
-bool net_start(bool new3ds, char *err, size_t n) {
+bool net_start(bool new3ds, bool sound, char *err, size_t n) {
     LightLock_Init(&lock);
     LightEvent_Init(&asleep, RESET_ONESHOT);
     acInit();
@@ -133,6 +133,7 @@ bool net_start(bool new3ds, char *err, size_t n) {
         return false;
     }
     srv.on_frame = decode_push;
+    if (sound) srv.on_audio = audio_packet;
     load_paired();
     publish();
     beat = dv_now_ms();

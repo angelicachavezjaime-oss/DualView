@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 import UIKit
 
@@ -36,6 +37,17 @@ final class AppModel: ObservableObject {
     func cameForward() { linkWorks = Store.shared.openLink(settings) }
     func wentAway() { Store.shared.closeLink() }
     func refreshStatus() { status = Store.shared.loadStatus() }
+
+    @Published var microphoneDenied = false
+    func setMicrophone(_ on: Bool) {
+        microphoneDenied = false
+        guard on else { settings.sendMicrophone = false; return }
+        Task { @MainActor in
+            let allowed = await AVCaptureDevice.requestAccess(for: .audio)
+            settings.sendMicrophone = allowed
+            microphoneDenied = !allowed
+        }
+    }
 
     // MARK: Pairing
 

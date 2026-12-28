@@ -65,9 +65,16 @@ With a free Apple ID:
 | X | Freeze |
 | Y | Picture quality: Smooth, Balanced, Sharp |
 | SELECT | Show numbers |
+| D-pad down | Mute the microphone sound |
 | START | Stop. On the pairing screen, hold it to close the app |
 
 **Sideways:** turn the console a quarter turn counterclockwise, so the top screen is on the left. A tall phone screen then fills both screens, upper half on the left.
+
+## Microphone
+
+Off by default. Turn on **Send microphone** in the phone app, tap **Start sharing**, then tap the microphone on the broadcast screen so it is on. The 3DS shows **Mic on** and plays your voice. Sound from apps is not sent.
+
+The 3DS needs a DSP firmware dump to play sound. If its pairing screen says it was not found, press L + Down + SELECT for the Luma3DS menu, open **Miscellaneous options**, choose **Dump DSP firmware**, and reopen DualView.
 
 ## If something goes wrong
 

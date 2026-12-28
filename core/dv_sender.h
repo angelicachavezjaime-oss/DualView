@@ -26,6 +26,8 @@ typedef struct dv_sender dv_sender;
 dv_sender *dv_sender_start(const dv_sender_config *cfg);
 // Copies the image, replacing any image not yet used. Safe from any thread.
 bool dv_sender_submit(dv_sender *s, const dv_nv12 *img);
+// Microphone sound. Ignored unless the viewer can play it. Safe from any thread.
+void dv_sender_submit_audio(dv_sender *s, const dv_pcm *pcm);
 void dv_sender_pause(dv_sender *s, bool paused);
 void dv_sender_get_stats(dv_sender *s, dv_sender_stats *out);
 bool dv_sender_running(dv_sender *s);

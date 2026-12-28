@@ -14,7 +14,7 @@ One TCP connection. The 3DS listens on port 5050 and the sender connects. All nu
 | 12 | 4 | Timestamp: sender's clock in ms |
 | 16 | 4 | Payload length, including the 16-byte tag when encrypted |
 
-The receiver closes the connection if the magic, version, type, sequence or encrypted flag is wrong, or a payload is too long. The limit is 160 KB for FRAME and 256 bytes for everything else.
+The receiver closes the connection if the magic, version, type, sequence or encrypted flag is wrong, or a payload is too long. The limit is 160 KB for FRAME 512 bytes for AUDIO and 256 bytes for everything else.
 
 ## Messages
 
@@ -23,17 +23,20 @@ The receiver closes the connection if the magic, version, type, sequence or encr
 | 1 | HELLO | both | Sender, 100 bytes: auth mode, purpose, resume, reserved, client ID (16), name (32), public share (32), nonce (16). 3DS, 84 bytes: status, model, retry seconds (2), name (32), public share (32), nonce (16) |
 | 2 | AUTH | to 3DS | Proof (32) |
 | 3 | AUTH_RESULT | to sender | Status, tries left, retry seconds (2), then the 3DS's proof or the pairing key (32) |
-| 4 | CONFIG | to sender | Model, preset, maximum fps, reserved |
+| 4 | CONFIG | to sender | Model, preset, maximum fps, abilities (bit 0 = plays AUDIO) |
 | 5 | FRAME | to 3DS | Metadata (28), then a baseline 4:2:0 JPEG |
 | 6 | ACK | to sender | Frame ID (4), frame timestamp (4), decode ms (2), shown (2) |
 | 7 | VIEW_CHANGE | to sender | Mode, preset, zoom x256 (2), centre x (2), centre y (2) |
 | 8 | PAUSE | both | 1 = paused, 0 = running |
 | 9 | PING | both | Clock (4). The reply repeats it. Sent every second as the heartbeat |
 | 10 | DISCONNECT | both | Reason |
+| 11 | AUDIO | to 3DS | Microphone, 40 ms: starting sample (2), step index (1), reserved (1), 640 samples of 4-bit IMA ADPCM at 16 kHz mono (320) |
 
 Frame metadata: ID (4), source width and height, crop x, y, width and height, encoded width and height (2 each), mode, minimap flag, quality, fps limit (1 each), last measured delay in ms (2), reserved (2).
 
 VIEW_CHANGE sends the centre and zoom, not pixel edges. Both ends turn them into a crop with the same function, `dv_view_compute`, so rotating the phone needs no round trip.
+
+AUDIO is only sent to a 3DS that says it can play it, so older versions keep working. At most 200 ms waits on either side, and older sound is dropped.
 
 ## Pairing and encryption
 

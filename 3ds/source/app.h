@@ -16,6 +16,13 @@ bool     decode_take_overview(picture *out);
 void     decode_overview_done(void);
 int      decode_last_ms(void);
 
+// ---- audio.c: microphone sound
+bool audio_start(void);              // false without a DSP firmware dump
+void audio_stop(void);
+void audio_packet(void *ctx, const uint8_t *data, uint32_t len);
+void audio_mute(bool on);
+bool audio_live(void);
+
 // ---- net.c: owns the server on the network thread
 typedef struct {
     dv_viewer_state state; dv_status reason;
@@ -24,7 +31,7 @@ typedef struct {
     int lock_secs, state_secs, stuck_secs, rtt, paired_count;
     u64 rx_bytes, state_since;
 } net_info;
-bool net_start(bool new3ds, char *err, size_t errlen);
+bool net_start(bool new3ds, bool sound, char *err, size_t errlen);
 void net_stop(void);
 void net_get(net_info *out);
 void net_view(const dv_view *v);
@@ -39,7 +46,7 @@ void net_apt(APT_HookType hook);       // HOME, sleep, wake
 // ---- ui.c
 typedef struct {
     net_info n; dv_view view; int src_w, src_h;
-    bool allowing, frozen, stats, low_battery, new3ds; int battery;
+    bool sound, mic, muted, allowing, frozen, stats, low_battery, new3ds; int battery;
     float fps, kbps; int latency, quality, decode_ms;
     C2D_Image *overview; dv_crop crop;
 } ui_model;

@@ -6,9 +6,13 @@ import UIKit
 /// iOS always shows its confirmation sheet and recording indicator.
 struct BroadcastButton: UIViewRepresentable {
     let title: String
+    let microphone: Bool
 
     func makeUIView(context: Context) -> PickerContainer { PickerContainer() }
-    func updateUIView(_ view: PickerContainer, context: Context) { view.setTitle(title) }
+    func updateUIView(_ view: PickerContainer, context: Context) {
+        view.setTitle(title)
+        view.showMicrophone(microphone)
+    }
 
     final class PickerContainer: UIView {
         private let picker = RPSystemBroadcastPickerView(frame: .zero)
@@ -28,6 +32,9 @@ struct BroadcastButton: UIViewRepresentable {
             addSubview(picker)
         }
         @available(*, unavailable) required init?(coder: NSCoder) { fatalError("not used") }
+
+        /// Adds the system's own microphone button to its broadcast sheet.
+        func showMicrophone(_ shown: Bool) { picker.showsMicrophoneButton = shown }
 
         func setTitle(_ title: String) {
             label.text = title

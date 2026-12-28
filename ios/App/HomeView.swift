@@ -46,7 +46,7 @@ struct HomeView: View {
                 Text(viewer.name).font(.headline)
                 Text(verbatim: viewer.host).font(.subheadline).foregroundColor(.secondary)
             }
-            BroadcastButton(title: model.isSharing ? "Stop sharing" : "Start sharing")
+            BroadcastButton(title: model.isSharing ? "Stop sharing" : "Start sharing", microphone: model.settings.sendMicrophone)
                 .frame(height: 50)
                 .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
             if let status = model.status, model.isSharing || status.state == Int(DV_S_ENDED.rawValue) {
@@ -89,11 +89,16 @@ struct HomeView: View {
     private var options: some View {
         Section {
             TextField("Name shown on the 3DS", text: $model.settings.deviceName)
+            Toggle("Send microphone", isOn: Binding(get: { model.settings.sendMicrophone }, set: { model.setMicrophone($0) }))
+                .disabled(model.isSharing)
+            if model.microphoneDenied {
+                Text("Microphone access is off. Turn it on for DualView in iOS Settings.").font(.subheadline).foregroundColor(.red)
+            }
             Toggle("Flip landscape", isOn: $model.settings.flipLandscape)
         } header: {
             Text("Options")
         } footer: {
-            Text("Use Flip landscape if the picture is upside down when you turn this device sideways. It applies the next time you start sharing.")
+            Text("With Send microphone on, tap the microphone on the broadcast screen before you start. Your voice plays on the 3DS. Keep the two apart or use headphones on the 3DS to avoid an echo.\n\nUse Flip landscape if the picture is upside down when you turn this device sideways. It applies the next time you start sharing.")
         }
     }
 

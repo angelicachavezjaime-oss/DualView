@@ -109,6 +109,7 @@ AccessControlInfo:
     - APT:U
     - ac:u
     - cfg:u
+    - dsp::DSP
     - fs:USER
     - gsp::Gpu
     - hid:USER
@@ -120,7 +121,7 @@ AccessControlInfo:
     - err:f
 SystemControlInfo:
   SaveDataSize: 0K
-  RemasterVersion: 2
+  RemasterVersion: 3
   StackSize: 0x10000
   Dependency:
     ac: 0x0004013000002402

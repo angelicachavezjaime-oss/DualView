@@ -17,11 +17,13 @@ extern "C" {
 #define DV_TAG_SIZE     16
 #define DV_MAX_FRAME    (160 * 1024)  // largest FRAME payload including tag
 #define DV_MAX_SMALL    256           // largest payload of any other message
+#define DV_MAX_AUDIO    512
+#define DV_CAN_AUDIO    0x01          // CONFIG capability bit from the 3DS
 #define DV_NAME_SIZE    32
 #define DV_WINDOW       2             // frames in flight
 
 enum { DV_HELLO = 1, DV_AUTH, DV_AUTH_RESULT, DV_CONFIG, DV_FRAME, DV_ACK,
-       DV_VIEW_CHANGE, DV_PAUSE, DV_PING, DV_DISCONNECT, DV_TYPE_END };
+       DV_VIEW_CHANGE, DV_PAUSE, DV_PING, DV_DISCONNECT, DV_AUDIO, DV_TYPE_END };
 
 #define DV_FLAG_SEALED  0x0001        // payload is encrypted and authenticated
 #define DV_FLAG_REPLY   0x0002        // PING answer
@@ -134,6 +136,17 @@ typedef struct { uint8_t *mem; size_t cap; } dv_work;
 bool dv_render(const dv_nv12 *src, const dv_crop *crop, dv_yuv *dst, dv_work *work);
 // Baseline 4:2:0 JPEG. Returns size, or 0 if it does not fit in cap.
 size_t dv_jpeg_encode(const dv_yuv *img, int quality, uint8_t *out, size_t cap);
+
+// ---------------------------------------------------------------- microphone
+#define DV_AUDIO_RATE    16000
+#define DV_AUDIO_SAMPLES 640          // 40 ms
+#define DV_AUDIO_SIZE    (4 + DV_AUDIO_SAMPLES / 2)
+typedef struct { const uint8_t *data; size_t bytes; int rate, channels, bits; bool is_float, big_endian; } dv_pcm; // interleaved
+typedef struct { int rate; float sum, weight; } dv_resampler;
+typedef struct { int pred, index; } dv_adpcm;
+size_t dv_resample(dv_resampler *s, const dv_pcm *in, int16_t *out, size_t cap); // to 16 kHz mono
+void dv_adpcm_encode(dv_adpcm *s, const int16_t in[DV_AUDIO_SAMPLES], uint8_t out[DV_AUDIO_SIZE]);
+bool dv_adpcm_decode(const uint8_t *in, uint32_t len, int16_t out[DV_AUDIO_SAMPLES]);
 
 // ---------------------------------------------------------------- rate control
 typedef struct { int quality, q_max, q_min, fps, fps_max, since; float avg_ms; } dv_rate;
