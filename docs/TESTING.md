@@ -13,7 +13,7 @@ Nothing here has run on a real 3DS, iPhone or iPad yet. The numbers below come f
 | 30-minute stream, original 3DS mode | 37,141 frames with no crash or disconnect. 20.8 fps average with a 24 fps source |
 | App memory on the 3DS side | Same to the byte after a 15-second and a 150-second session |
 | Swift pairing and streaming code | Compiled on Linux and run against the 3DS app |
-| Other Swift code (screens, camera, ReplayKit) | Type-checked against hand-written stand-ins for Apple's frameworks, not Apple's own |
+| Other Swift code (screens, camera, ReplayKit) | Compiles with Xcode 16.4. Not yet run on a device |
 
 ## Your performance goals
 

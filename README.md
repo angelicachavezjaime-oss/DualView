@@ -5,7 +5,7 @@ Shows a live iPhone or iPad screen on a Nintendo 3DS over your own Wi-Fi. The 3D
 | Part | File | State |
 |---|---|---|
 | 3DS viewer | `3ds/DualView.cia` | Built and tested in an emulator. **Not yet run on a real 3DS.** |
-| iPhone and iPad sender | `DualView.ipa` | Source included. The build runs on GitHub's Macs (below). **Not yet compiled by Xcode or run on a device.** |
+| iPhone and iPad sender | `DualView.ipa` | Built by GitHub's Macs with Xcode 16.4 (below). **Not yet run on a device.** |
 | Computer test sender | `tools/dualview-send` | Built and tested on Linux. |
 
 See [docs/TESTING.md](docs/TESTING.md) for what was measured and what still needs hardware.
