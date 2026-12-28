@@ -80,7 +80,9 @@ The 3DS needs a DSP firmware dump to play sound. If its pairing screen says it w
 
 The `web/` folder is a website that shows a computer window on the 3DS. It needs Chrome or Edge on a computer and DualView 1.2.0 or newer on the 3DS. Phones and tablets can't use it, because their browsers don't let websites see the screen.
 
-To put it on Vercel, import this repository, set **Root Directory** to `web`, and deploy. There is nothing to build. The picture goes from the browser straight to the 3DS (port 5051) with the same pairing and encryption as the app. Vercel only serves the page.
+It is published at https://angelicachavezjaime-oss.github.io/DualView/ and updates when `web/public` changes on `main`.
+
+To put it on Vercel instead, import this repository, set **Root Directory** to `web`, and deploy. There is nothing to build. The picture goes from the browser straight to the 3DS (port 5051) with the same pairing and encryption as the app. The web host only serves the page.
 
 ## If something goes wrong
 
