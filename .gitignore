@@ -1,0 +1,11 @@
+3ds/build/
+ios/build/
+ios/DualView.xcodeproj/
+ios/App/Info.plist
+ios/Broadcast/Info.plist
+ios/Payload/
+*.ipa
+*.elf
+tools/dv_test
+tools/dualview-send
+.DS_Store

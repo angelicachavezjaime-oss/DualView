@@ -1,0 +1,72 @@
+name: DualView
+options:
+  bundleIdPrefix: com.dualview
+  deploymentTarget: { iOS: "16.0" }
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    SWIFT_OBJC_BRIDGING_HEADER: Shared/Bridge.h
+    GCC_C_LANGUAGE_STANDARD: gnu11
+    GCC_OPTIMIZATION_LEVEL: "3"
+    GCC_WARN_64_TO_32_BIT_CONVERSION: "NO"
+    ENABLE_BITCODE: "NO"
+targets:
+  DualView:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+      - path: Shared
+      - path: ../core
+        excludes: ["dv_server.*", "vendor/qrcodegen.*", "**/*.md"]
+    dependencies: [{ target: DualViewBroadcast, embed: true }]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.dualview.app
+        CODE_SIGN_ENTITLEMENTS: App/DualViewApp.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: DualView
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSLocalNetworkUsageDescription: DualView sends your screen to a 3DS on your own Wi-Fi network.
+        NSCameraUsageDescription: DualView uses the camera to scan the pairing code on your 3DS.
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        CFBundleURLTypes: [{ CFBundleURLName: com.dualview.pair, CFBundleURLSchemes: [dualview] }]
+        ITSAppUsesNonExemptEncryption: false
+  DualViewBroadcast:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Broadcast
+      - path: Shared
+      - path: ../core
+        excludes: ["dv_server.*", "vendor/qrcodegen.*", "**/*.md"]
+    dependencies: [{ sdk: ReplayKit.framework }]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.dualview.app.broadcast
+        CODE_SIGN_ENTITLEMENTS: Broadcast/DualViewBroadcast.entitlements
+    info:
+      path: Broadcast/Info.plist
+      properties:
+        CFBundleDisplayName: DualView
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSLocalNetworkUsageDescription: DualView sends your screen to a 3DS on your own Wi-Fi network.
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.broadcast-services-upload
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).SampleHandler
+          RPBroadcastProcessMode: RPBroadcastProcessModeSampleBuffer
+schemes:
+  DualView:
+    build: { targets: { DualView: all } }

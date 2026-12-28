@@ -1,0 +1,42 @@
+name: Build DualView
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y libjpeg-dev
+      - run: make -C tools test dualview-send
+
+  ios:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - run: ./ios/build-ipa.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: DualView-ipa, path: DualView.ipa, if-no-files-found: error }
+
+  n3ds:
+    runs-on: ubuntu-latest
+    container: devkitpro/devkitarm:latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the JPEG library and packaging tools
+        run: |
+          dkp-pacman -Sy --noconfirm --needed 3ds-dev 3ds-libjpeg-turbo
+          apt-get update && apt-get install -y build-essential cmake git
+          fetch() { git init -q "/tmp/$2" && git -C "/tmp/$2" fetch -q --depth 1 "https://github.com/$1" "$3" && git -C "/tmp/$2" checkout -q FETCH_HEAD; }
+          fetch 3DSGuy/Project_CTR ctr d52c2b0e788c2d085763d7c5dcc4b2edd9ffb7d8
+          make -C /tmp/ctr/makerom deps && make -C /tmp/ctr/makerom
+          fetch carstene1ns/3ds-bannertool banner 734d33be79fd3f8c29c6296158f06ac7c5ca9dcb
+          cmake -S /tmp/banner -B /tmp/banner/build && cmake --build /tmp/banner/build
+          install /tmp/ctr/makerom/bin/makerom /tmp/banner/build/bannertool /usr/local/bin/
+      - run: make -C 3ds
+      - uses: actions/upload-artifact@v4
+        with: { name: DualView-3ds, path: "3ds/DualView.*", if-no-files-found: error }
