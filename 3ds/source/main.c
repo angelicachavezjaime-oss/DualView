@@ -171,6 +171,7 @@ int main(void) {
             if (last == DV_V_RECONNECTING && ui.n.state != DV_V_CONNECTED) perf_end();
             if (ui.n.state != DV_V_WAITING) net_clear_paired_note();
             last = ui.n.state;
+            ui.allowing = false;
             top_dirty = bottom_dirty = true;
         }
         bool live = ui.n.state == DV_V_CONNECTED;
@@ -183,7 +184,7 @@ int main(void) {
         case DV_V_APPROVE: {
             touchPosition t = { 0, 0 };
             if (down & KEY_TOUCH) hidTouchRead(&t);
-            if ((down & KEY_A) || (t.py >= 50 && t.py < 114)) net_approve(true);
+            if ((down & KEY_A) || (t.py >= 50 && t.py < 114)) { net_approve(true); ui.allowing = true; top_dirty = bottom_dirty = true; }
             else if ((down & (KEY_B | KEY_START)) || (t.py >= 126 && t.py < 190)) net_approve(false);
             break; }
         case DV_V_CONNECTED:

@@ -14,7 +14,15 @@
 #define PAIR_MAGIC 0x31505644u
 
 static dv_server srv;
-static LightLock lock;
+// The network thread is the only one that touches srv. The screen thread reads
+// a copy and leaves commands, so a slow network can never freeze the buttons.
+static LightLock lock;           // guards info, view_cmd and cmds, held only briefly
+static net_info info;
+static dv_view view_cmd;
+static bool have_view;
+enum { CMD_ALLOW = 1, CMD_DENY = 2, CMD_DISCONNECT = 4, CMD_DISMISS = 8, CMD_FORGET = 16, CMD_NOTE = 32 };
+static u32 cmds;
+static volatile u64 beat;        // last time the network thread came round
 static LightEvent asleep;
 static Thread thread;
 static u32 *soc;
@@ -40,7 +48,7 @@ static void save_paired(const dv_paired *p, int n) {
     fclose(f);
 }
 
-static void check_network(void) { // called with the lock held
+static void check_network(void) {
     u64 now = dv_now_ms();
     if (now < next_check) return;
     next_check = now + 1000;
@@ -58,30 +66,58 @@ static void check_network(void) { // called with the lock held
     }
 }
 
+static void publish(void) {
+    net_info o;
+    memset(&o, 0, sizeof o);
+    u64 now = dv_now_ms();
+    o.state = srv.state; o.reason = srv.reason;
+    memcpy(o.code, srv.code, 7); memcpy(o.peer, srv.peer, DV_NAME_SIZE);
+    o.online = ip.s_addr != 0;
+    if (o.online) { u32 a = ip.s_addr; snprintf(o.ip, 16, "%lu.%lu.%lu.%lu", a & 255, a >> 8 & 255, a >> 16 & 255, a >> 24); }
+    o.peer_paused = srv.peer_paused; o.just_paired = srv.just_paired;
+    o.lock_secs = srv.lock_until > now ? (int)((srv.lock_until - now) / 1000) + 1 : 0;
+    o.state_since = srv.state_since;
+    o.rtt = srv.rtt; o.paired_count = srv.paired_count; o.rx_bytes = srv.c.rx_bytes;
+    LightLock_Lock(&lock);
+    info = o;
+    LightLock_Unlock(&lock);
+}
+static void obey(void) {
+    LightLock_Lock(&lock);
+    u32 c = cmds;
+    dv_view v = view_cmd;
+    bool hv = have_view;
+    cmds = 0; have_view = false;
+    LightLock_Unlock(&lock);
+    if (hv) dv_server_set_view(&srv, &v);
+    if (c & CMD_DENY) dv_server_approve(&srv, false);
+    else if (c & CMD_ALLOW) dv_server_approve(&srv, true);
+    if (c & CMD_DISCONNECT) dv_server_disconnect(&srv);
+    if (c & CMD_DISMISS) dv_server_dismiss(&srv);
+    if (c & CMD_FORGET) dv_server_forget(&srv);
+    if (c & CMD_NOTE) srv.just_paired = false;
+}
+
 static void loop(void *arg) {
     (void)arg;
-    static dv_paired copy[DV_MAX_PAIRED];
     while (!quit) {
+        beat = dv_now_ms();
         if (sleeping) {
-            LightLock_Lock(&lock);
             if (soc_up) { dv_server_net_down(&srv); socExit(); soc_up = false; ip.s_addr = 0; }
-            LightLock_Unlock(&lock);
             LightEvent_Signal(&asleep);
             svcSleepThread(100000000LL);
             continue;
         }
-        int save = -1;
-        LightLock_Lock(&lock);
         check_network();
+        obey();
         if (soc_up) {
             dv_server_pause(&srv, frozen || suspended);
             uint32_t id, ts; int ms; bool ok;
             while (decode_pop_ack(&id, &ts, &ms, &ok)) dv_server_ack(&srv, id, ts, ms, ok);
             dv_server_tick(&srv);
         }
-        if (srv.paired_dirty) { srv.paired_dirty = false; save = srv.paired_count; memcpy(copy, srv.paired, sizeof copy); }
-        LightLock_Unlock(&lock);
-        if (save >= 0) save_paired(copy, save);
+        publish();
+        if (srv.paired_dirty) { srv.paired_dirty = false; save_paired(srv.paired, srv.paired_count); }
         svcSleepThread(srv.state == DV_V_CONNECTED ? 1000000LL : 5000000LL);
     }
 }
@@ -98,6 +134,8 @@ bool net_start(bool new3ds, char *err, size_t n) {
     }
     srv.on_frame = decode_push;
     load_paired();
+    publish();
+    beat = dv_now_ms();
     s32 prio = 0x30;
     svcGetThreadPriority(&prio, CUR_THREAD_HANDLE);
     thread = threadCreate(loop, NULL, 32 * 1024, prio - 1, -2, false);
@@ -114,27 +152,21 @@ void net_stop(void) {
 }
 
 void net_get(net_info *o) {
-    memset(o, 0, sizeof *o);
+    u64 now = dv_now_ms(), last = beat;
     LightLock_Lock(&lock);
-    u64 now = dv_now_ms();
-    o->state = srv.state; o->reason = srv.reason;
-    memcpy(o->code, srv.code, 7); memcpy(o->peer, srv.peer, DV_NAME_SIZE);
-    o->online = ip.s_addr != 0;
-    if (o->online) { u32 a = ip.s_addr; snprintf(o->ip, 16, "%lu.%lu.%lu.%lu", a & 255, a >> 8 & 255, a >> 16 & 255, a >> 24); }
-    o->peer_paused = srv.peer_paused; o->just_paired = srv.just_paired;
-    o->lock_secs = srv.lock_until > now ? (int)((srv.lock_until - now) / 1000) + 1 : 0;
-    o->state_secs = (int)((now - srv.state_since) / 1000);
-    o->rtt = srv.rtt; o->paired_count = srv.paired_count; o->rx_bytes = srv.c.rx_bytes;
+    *o = info;
     LightLock_Unlock(&lock);
+    o->state_secs = now > o->state_since ? (int)((now - o->state_since) / 1000) : 0;
+    o->stuck_secs = now > last ? (int)((now - last) / 1000) : 0;
 }
-#define LOCKED(x) do { LightLock_Lock(&lock); x; LightLock_Unlock(&lock); } while (0)
-void net_view(const dv_view *v) { LOCKED(dv_server_set_view(&srv, v)); }
+static void command(u32 c) { LightLock_Lock(&lock); cmds |= c; LightLock_Unlock(&lock); }
+void net_view(const dv_view *v) { LightLock_Lock(&lock); view_cmd = *v; have_view = true; LightLock_Unlock(&lock); }
 void net_freeze(bool on) { frozen = on; }
-void net_approve(bool yes) { LOCKED(dv_server_approve(&srv, yes)); }
-void net_disconnect(void) { LOCKED(dv_server_disconnect(&srv)); }
-void net_dismiss(void) { LOCKED(dv_server_dismiss(&srv)); }
-void net_forget(void) { LOCKED(dv_server_forget(&srv)); }
-void net_clear_paired_note(void) { srv.just_paired = false; }
+void net_approve(bool yes) { command(yes ? CMD_ALLOW : CMD_DENY); }
+void net_disconnect(void) { command(CMD_DISCONNECT); }
+void net_dismiss(void) { command(CMD_DISMISS); }
+void net_forget(void) { command(CMD_FORGET); }
+void net_clear_paired_note(void) { command(CMD_NOTE); }
 
 void net_apt(APT_HookType h) {
     switch (h) {

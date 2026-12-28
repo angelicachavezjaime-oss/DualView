@@ -2,6 +2,7 @@
 #include "vendor/monocypher.h"
 #include <errno.h>
 #include <fcntl.h>
+#include <poll.h>
 #include <string.h>
 #include <sys/socket.h>
 #include <time.h>
@@ -170,7 +171,11 @@ bool dv_kx_finish(dv_kx *kx, const uint8_t peer[32], const uint8_t hc[DV_HELLO_C
 // ---- connection
 bool dv_set_nonblocking(int fd) {
     int f = fcntl(fd, F_GETFL, 0);
-    return f >= 0 && fcntl(fd, F_SETFL, f | O_NONBLOCK) >= 0;
+    return fcntl(fd, F_SETFL, (f < 0 ? 0 : f) | O_NONBLOCK) >= 0;
+}
+bool dv_readable(int fd) {
+    struct pollfd p = { fd, POLLIN, 0 };
+    return poll(&p, 1, 0) > 0 && p.revents != 0;
 }
 void dv_conn_init(dv_conn *c, int fd, uint8_t *rx) {
     memset(c, 0, sizeof *c);
@@ -194,7 +199,8 @@ int dv_conn_recv(dv_conn *c) {
         if (c->have < DV_HEADER_SIZE) { need = DV_HEADER_SIZE - c->have; dst = c->hdr + c->have; }
         else { need = DV_HEADER_SIZE + c->msg.length - c->have; dst = c->rx + (c->have - DV_HEADER_SIZE); }
         if (need) {
-            ssize_t n = recv(c->fd, dst, need, 0);
+            if (!dv_readable(c->fd)) return 0;
+            ssize_t n = recv(c->fd, dst, need, MSG_DONTWAIT);
             if (n == 0) return -DV_E_LOST;
             if (n < 0) {
                 if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) return 0;

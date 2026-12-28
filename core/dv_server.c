@@ -201,10 +201,10 @@ static void accept_new(dv_server *s) {
     if (s->spare_fd >= 0) {
         uint8_t junk[512];
         ssize_t n = 1;
-        for (int i = 0; i < 64 && n > 0; i++) n = recv(s->spare_fd, junk, sizeof junk, 0);
+        for (int i = 0; i < 64 && n > 0; i++) n = dv_readable(s->spare_fd) ? recv(s->spare_fd, junk, sizeof junk, MSG_DONTWAIT) : -1;
         if (n == 0 || dv_now_ms() - s->spare_since > 1000) { close(s->spare_fd); s->spare_fd = -1; }
     }
-    if (s->listen_fd < 0) return;
+    if (s->listen_fd < 0 || !dv_readable(s->listen_fd)) return;
     int fd = accept(s->listen_fd, NULL, NULL);
     if (fd < 0) return;
     dv_set_nonblocking(fd);

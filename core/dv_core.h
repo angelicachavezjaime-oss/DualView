@@ -88,6 +88,9 @@ int  dv_conn_recv(dv_conn *c);
 bool dv_conn_send(dv_conn *c, int type, uint16_t flags, uint32_t ts, uint8_t *buf, uint32_t len);
 void dv_conn_seal(dv_conn *c, const uint8_t tx[32], const uint8_t rx[32]);
 bool dv_set_nonblocking(int fd);
+// True if recv or accept would return at once. Checked first because a 3DS
+// socket can block even when it was asked not to.
+bool dv_readable(int fd);
 
 // ---------------------------------------------------------------- view maths
 typedef enum { DV_FIT = 0, DV_FILL, DV_ZOOM, DV_SIDEWAYS, DV_MODE_END } dv_mode;

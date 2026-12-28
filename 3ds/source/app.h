@@ -21,8 +21,8 @@ typedef struct {
     dv_viewer_state state; dv_status reason;
     char code[7], ip[16], peer[DV_NAME_SIZE];
     bool online, peer_paused, just_paired, fatal;
-    int lock_secs, state_secs, rtt, paired_count;
-    u64 rx_bytes;
+    int lock_secs, state_secs, stuck_secs, rtt, paired_count;
+    u64 rx_bytes, state_since;
 } net_info;
 bool net_start(bool new3ds, char *err, size_t errlen);
 void net_stop(void);
@@ -39,7 +39,7 @@ void net_apt(APT_HookType hook);       // HOME, sleep, wake
 // ---- ui.c
 typedef struct {
     net_info n; dv_view view; int src_w, src_h;
-    bool frozen, stats, low_battery, new3ds; int battery;
+    bool allowing, frozen, stats, low_battery, new3ds; int battery;
     float fps, kbps; int latency, quality, decode_ms;
     C2D_Image *overview; dv_crop crop;
 } ui_model;

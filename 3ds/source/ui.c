@@ -82,13 +82,14 @@ void ui_top(const ui_model *m) {
         }
         if (n->just_paired) { snprintf(b, sizeof b, "Paired with %s.", n->peer); text(30, 204, 0.55f, TEAL, 0, 0, b); }
         else if (m->low_battery) text(30, 204, 0.5f, WARN, 0, 0, "Low battery. Plug in the 3DS soon.");
-        else text(30, 204, 0.45f, MUTED, 0, 0, "Encrypted, and only on your own network.");
+        else text(30, 204, 0.45f, MUTED, 0, 0, "Encrypted, and only on your own network.  v1.0.2");
         break;
     case DV_V_APPROVE:
         text(200, 66, 0.8f, INK, C2D_AlignCenter, 360, n->peer);
         text(200, 104, 0.6f, INK, C2D_AlignCenter, 0, "wants to show its screen here.");
         snprintf(b, sizeof b, "Closes in %d seconds", DV_APPROVE_MS / 1000 - n->state_secs > 0 ? DV_APPROVE_MS / 1000 - n->state_secs : 0);
         text(200, 150, 0.5f, MUTED, C2D_AlignCenter, 0, b);
+        if (n->stuck_secs >= 2) { snprintf(b, sizeof b, "The network has not answered for %d seconds", n->stuck_secs); text(200, 180, 0.5f, WARN, C2D_AlignCenter, 0, b); }
         break;
     case DV_V_RECONNECTING:
         text(200, 70, 0.8f, ACCENT, C2D_AlignCenter, 0, "Reconnecting...");
@@ -136,7 +137,7 @@ void ui_bottom(const ui_model *m) {
         text(160, 217, 0.5f, MUTED, C2D_AlignCenter, 0, "Hold START to close DualView");
         break;
     case DV_V_APPROVE:
-        button(20, 50, 280, 64, TEAL, DARK, "A  Allow");
+        button(20, 50, 280, 64, TEAL, DARK, m->allowing ? "Connecting..." : "A  Allow");
         button(20, 126, 280, 64, PANEL, INK, "B  Don't allow");
         text(160, 208, 0.45f, MUTED, C2D_AlignCenter, 0, "Only allow devices you know.");
         break;
