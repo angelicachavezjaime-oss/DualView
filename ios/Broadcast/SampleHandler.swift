@@ -24,11 +24,9 @@ final class SampleHandler: RPBroadcastSampleHandler {
     private var lastTick = Date()
 
     override func broadcastStarted(withSetupInfo setupInfo: [String: NSObject]?) {
-        guard Store.shared.folder != nil else {
-            return fail("DualView can't share its settings with the broadcast. Reinstall it with AltStore or SideStore and keep app extensions.")
+        guard let settings = Store.shared.settingsForBroadcast(), let viewer = settings.viewer else {
+            return fail("Open DualView, pair with your 3DS, and keep DualView on screen until sharing starts.")
         }
-        let settings = Store.shared.loadSettings()
-        guard let viewer = settings.viewer else { return fail("Open DualView and pair with your 3DS first.") }
         flip = settings.flipLandscape
         let handlers = Sender.Handlers(
             onEvent: { [weak self] event in self?.handle(event) },

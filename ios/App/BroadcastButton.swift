@@ -52,7 +52,7 @@ struct BroadcastButton: UIViewRepresentable {
         private var systemButton: UIButton? { picker.subviews.compactMap { $0 as? UIButton }.first }
 
         /// Sideloading tools rename bundle identifiers, so read the real one.
-        private static func extensionID() -> String? {
+        static func extensionID() -> String? {
             guard let folder = Bundle.main.builtInPlugInsURL,
                   let items = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) else { return nil }
             return items.first { $0.pathExtension == "appex" }.flatMap { Bundle(url: $0)?.bundleIdentifier }

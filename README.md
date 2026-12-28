@@ -4,8 +4,8 @@ Shows a live iPhone or iPad screen on a Nintendo 3DS over your own Wi-Fi. The 3D
 
 | Part | File | State |
 |---|---|---|
-| 3DS viewer | `3ds/DualView.cia` | Built and tested in an emulator. **Not yet run on a real 3DS.** |
-| iPhone and iPad sender | `DualView.ipa` | Built by GitHub's Macs with Xcode 16.4 (below). **Not yet run on a device.** |
+| 3DS viewer | `3ds/DualView.cia` | Built and tested in an emulator. Pairs on a real 3DS. **Streaming not confirmed there yet.** |
+| iPhone and iPad sender | `DualView.ipa` | Built by GitHub's Macs with Xcode 16.4 (below). Installs and pairs on a real iPad. **Streaming not confirmed there yet.** |
 | Computer test sender | `tools/dualview-send` | Built and tested on Linux. |
 
 See [docs/TESTING.md](docs/TESTING.md) for what was measured and what still needs hardware.
@@ -39,14 +39,14 @@ An `.ipa` can only be compiled on a Mac.
 
 ## 4. Install on the iPhone or iPad (iOS 16 or newer)
 
-Open `DualView.ipa` in AltStore, SideStore or Sideloadly. If it offers to remove app extensions, **keep them**. The extension is what captures the screen.
+Open `DualView.ipa` in AltStore, SideStore, Sideloadly or E-Sign. If it offers to remove app extensions, **keep them**. The extension is what captures the screen.
 
 With a free Apple ID:
 
 - The app stops opening after 7 days until you refresh it.
 - You can have 3 sideloaded apps active at once.
 - You can register 10 App IDs a week. DualView uses 2, one for the app and one for the extension.
-- The app and extension share your pairing through an App Group. The installer renames it when it signs, and DualView looks for the new name. If the installer removed the group, DualView shows a warning on its first screen, and sharing won't work.
+- The app and extension normally share your pairing through an App Group. Some installers, such as E-Sign, remove it. DualView then hands the pairing over inside the device while the app is open, so stay in DualView until the 3DS asks for approval.
 
 ## 5. Use it
 

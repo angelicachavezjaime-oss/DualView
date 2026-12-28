@@ -9,7 +9,7 @@ struct HomeView: View {
     var body: some View {
         NavigationStack {
             List {
-                if !model.canShareSettings { groupWarning }
+                if !model.hasExtension { extensionWarning } else if !model.linkWorks { linkWarning }
                 if let viewer = model.settings.viewer {
                     sharing(with: viewer)
                     savedViewers
@@ -53,7 +53,7 @@ struct HomeView: View {
                 StatusRow(status: status)
             }
         } footer: {
-            Text("Tap Start sharing, choose DualView, then press A on the 3DS. Everything on this screen is shown, including notifications, until you stop.")
+            Text("Tap Start sharing, choose DualView, then press A on the 3DS. \(model.hasGroup ? "" : "Stay in DualView until the 3DS asks. ")Everything on this screen is shown, including notifications, until you stop.")
         }
     }
 
@@ -97,10 +97,18 @@ struct HomeView: View {
         }
     }
 
-    private var groupWarning: some View {
+    private var extensionWarning: some View {
         Section {
             Label("Sharing won't work with this installation", systemImage: "exclamationmark.triangle.fill").foregroundColor(.orange)
-            Text("The tool that installed DualView removed its App Group, so the broadcast can't read your pairing. Reinstall with AltStore or SideStore and keep app extensions when asked.")
+            Text("The part of DualView that captures the screen is missing. Install it again and keep app extensions (also called plug-ins).")
+                .font(.subheadline)
+        }
+    }
+
+    private var linkWarning: some View {
+        Section {
+            Label("Sharing may not start", systemImage: "exclamationmark.triangle.fill").foregroundColor(.orange)
+            Text("DualView couldn't open the link to its screen capture part. Close DualView completely and open it again.")
                 .font(.subheadline)
         }
     }

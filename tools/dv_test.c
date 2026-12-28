@@ -1,4 +1,5 @@
 // Unit and loopback tests for the shared core. Build and run: make -C tools test
+#include "../core/dv_local.h"
 #include "../core/dv_sender.h"
 #include "../core/dv_server.h"
 #include "scene.h"
@@ -237,6 +238,19 @@ static void test_stream(void) {
     dv_sender_stop(s); free(sc.mem); free(ls.mem); viewer_free(v);
 }
 
+static size_t echo(void *ctx, const uint8_t *q, size_t n, uint8_t *r, size_t cap) { (*(int *)ctx)++; CHECK(n <= cap); for (size_t i = 0; i < n; i++) r[i] = q[n - 1 - i]; return n; }
+static void test_local(void) {
+    printf("app to extension link\n");
+    int calls = 0; static uint8_t q[DV_LOCAL_MAX + 1], r[DV_LOCAL_MAX]; for (size_t i = 0; i < sizeof q; i++) q[i] = (uint8_t)(i * 7);
+    CHECK(dv_local_request(50552, q, 10, r, sizeof r, 300) == -1);
+    dv_local *l = dv_local_start(50552, echo, &calls); CHECK(l != NULL); CHECK(dv_local_start(50552, echo, &calls) == NULL);
+    CHECK(dv_local_request(50552, q, 10, r, sizeof r, 500) == 10 && r[0] == q[9]);
+    CHECK(dv_local_request(50552, q, DV_LOCAL_MAX, r, sizeof r, 500) == DV_LOCAL_MAX && r[0] == q[DV_LOCAL_MAX - 1]);
+    CHECK(dv_local_request(50552, q, DV_LOCAL_MAX + 1, r, sizeof r, 500) <= 0 && calls == 2);
+    for (int i = 0; i < 20; i++) { dv_local_stop(l); l = dv_local_start(50552, echo, &calls); CHECK(l != NULL); CHECK(dv_local_request(50552, q, 5, r, sizeof r, 500) == 5); }
+    dv_local_stop(l);
+}
+
 static void bench(void) {
     scene_t s = sc_new(1290, 2796); sc_draw(&s, 3); dv_work wk = {0}; dv_yuv im; static uint8_t j[DV_MAX_FRAME];
     for (int m = 0; m < 4; m++) { dv_view v = { (uint8_t)m, 1, 768, 32768, 20000 }; dv_crop c = dv_view_compute(&v, 1290, 2796); uint64_t t = dv_now_ms(); size_t n = 0;
@@ -246,7 +260,7 @@ static void bench(void) {
 }
 int main(void) {
     setvbuf(stdout, NULL, _IOLBF, 0);
-    test_image(); test_views(); test_rate(); test_auth(); test_hostile(); test_stream(); bench();
+    test_image(); test_views(); test_rate(); test_auth(); test_hostile(); test_stream(); test_local(); bench();
     printf("%d checks, %d failed\n", checks, fails);
     return fails != 0;
 }

@@ -1,4 +1,7 @@
 import Foundation
+#if !os(iOS)
+import DualViewCore
+#endif
 
 struct PairingLink: Equatable {
     var host: String
@@ -48,6 +51,13 @@ struct Settings: Codable {
     var flipLandscape = false
 
     var viewer: Viewer? { viewers.first { $0.id == selected } ?? viewers.first }
+
+    /// Only what one broadcast needs.
+    var forBroadcast: Settings {
+        var copy = self
+        copy.viewers = viewer.map { [$0] } ?? []
+        return copy
+    }
 }
 
 struct SharingStatus: Codable, Equatable {
@@ -60,50 +70,111 @@ struct SharingStatus: Codable, Equatable {
     var updated = Date.distantPast
 }
 
-/// Files in the App Group. The app writes settings, the extension writes status.
+/// Settings are written by the app and read by the broadcast extension; status goes the other way.
+/// The App Group is the normal route. Some installers remove it, so there are three fallbacks:
+/// a loopback link while the app is open, a shared keychain item, and the extension's last copy.
 final class Store {
     static let shared = Store()
     static let defaultGroup = "group.com.dualview.shared"
-    let folder: URL?
+    let group: URL?
+    private let own: URL?
+    private let link = LocalLink()
 
     init() {
-        folder = Store.groupCandidates().lazy.compactMap {
+        group = Store.groupCandidates().lazy.compactMap {
             FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: $0)
         }.first
+        own = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("DualView", isDirectory: true)
+        if let own { try? FileManager.default.createDirectory(at: own, withIntermediateDirectories: true) }
     }
 
-    /// AltStore and SideStore rename the group when they re-sign, and list the new name in Info.plist.
+    // MARK: App
+
+    func loadSettings() -> Settings {
+        for folder in [group, own] {
+            if let saved: Settings = read("settings.json", in: folder), saved.clientID.count == 16 { return saved }
+        }
+        return Settings(clientID: Data((0..<16).map { _ in UInt8.random(in: 0...255) }))
+    }
+
+    func save(_ settings: Settings) {
+        write(settings, "settings.json", in: own)
+        write(settings, "settings.json", in: group)
+        guard group == nil, let data = try? JSONEncoder().encode(settings.forBroadcast) else { return }
+        link.offer(data)
+        SharedKeychain.save(data)
+    }
+
+    func loadStatus() -> SharingStatus? { group == nil ? link.lastStatus : read("status.json", in: group) }
+
+    /// iOS closes sockets of suspended apps, so this runs each time the app comes forward.
+    /// Returns false if the extension would have no way to read the pairing.
+    func openLink(_ settings: Settings) -> Bool {
+        guard group == nil else { return true }
+        save(settings)
+        return link.start()
+    }
+    func closeLink() { link.stop() }
+
+    // MARK: Extension
+
+    func settingsForBroadcast() -> Settings? {
+        if group != nil { return usable(read("settings.json", in: group)) }
+        for _ in 0..<4 {
+            if let data = LocalLink.send(LocalLink.askForSettings), let fresh = usable(decode(data)) {
+                write(fresh, "settings.json", in: own)
+                return fresh
+            }
+            dv_sleep_ms(250)
+        }
+        return usable(SharedKeychain.load().flatMap { decode($0) }) ?? usable(read("settings.json", in: own))
+    }
+
+    func save(_ status: SharingStatus) {
+        if group != nil { write(status, "status.json", in: group); return }
+        guard let data = try? JSONEncoder().encode(status) else { return }
+        _ = LocalLink.send(data)
+    }
+
+    private func usable(_ settings: Settings?) -> Settings? {
+        guard let settings, settings.clientID.count == 16, settings.viewer != nil else { return nil }
+        return settings
+    }
+
+    // MARK: Files
+
+    /// AltStore and SideStore rename the group when they re-sign and list the new name in Info.plist.
+    /// Other tools use whatever groups their signing profile has.
     private static func groupCandidates() -> [String] {
         var bundles = [Bundle.main]
         let parent = Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent()
         if Bundle.main.bundleURL.pathExtension == "appex", let host = Bundle(url: parent) { bundles.append(host) }
         let listed = bundles.flatMap { $0.object(forInfoDictionaryKey: "ALTAppGroups") as? [String] ?? [] }
-        // Same scheme without the list: the team ID is added to the bundle ID and to the group.
         let suffix = (Bundle.main.bundleIdentifier ?? "").split(separator: ".").filter { $0.count == 10 }.map { "\(defaultGroup).\($0)" }
-        return listed + suffix + [defaultGroup]
+        return listed + suffix + [defaultGroup] + bundles.flatMap(profileGroups)
     }
 
-    func loadSettings() -> Settings {
-        if let saved: Settings = read("settings.json"), saved.clientID.count == 16 { return saved }
-        var fresh = Settings(clientID: Data((0..<16).map { _ in UInt8.random(in: 0...255) }))
-        fresh.deviceName = "My iPhone or iPad"
-        return fresh
+    private static func profileGroups(_ bundle: Bundle) -> [String] {
+        guard let data = try? Data(contentsOf: bundle.bundleURL.appendingPathComponent("embedded.mobileprovision")),
+              let start = data.range(of: Data("<?xml".utf8)),
+              let end = data.range(of: Data("</plist>".utf8), in: start.lowerBound..<data.endIndex),
+              let plist = try? PropertyListSerialization.propertyList(from: data.subdata(in: start.lowerBound..<end.upperBound), format: nil),
+              let rights = (plist as? [String: Any])?["Entitlements"] as? [String: Any] else { return [] }
+        return (rights["com.apple.security.application-groups"] as? [String] ?? []).filter { !$0.contains("*") }.sorted()
     }
-    @discardableResult func save(_ settings: Settings) -> Bool { write(settings, "settings.json") }
-    func loadStatus() -> SharingStatus? { read("status.json") }
-    @discardableResult func save(_ status: SharingStatus) -> Bool { write(status, "status.json") }
 
-    private func read<T: Decodable>(_ name: String) -> T? {
+    private func decode<T: Decodable>(_ data: Data) -> T? { try? JSONDecoder().decode(T.self, from: data) }
+    private func read<T: Decodable>(_ name: String, in folder: URL?) -> T? {
         guard let url = folder?.appendingPathComponent(name), let data = try? Data(contentsOf: url) else { return nil }
-        return try? JSONDecoder().decode(T.self, from: data)
+        return decode(data)
     }
-    private func write<T: Encodable>(_ value: T, _ name: String) -> Bool {
-        guard let url = folder?.appendingPathComponent(name), let data = try? JSONEncoder().encode(value) else { return false }
+    private func write<T: Encodable>(_ value: T, _ name: String, in folder: URL?) {
+        guard let url = folder?.appendingPathComponent(name), let data = try? JSONEncoder().encode(value) else { return }
         #if os(iOS)
-        let options: Data.WritingOptions = [.atomic, .completeFileProtectionUntilFirstUserAuthentication]
+        try? data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         #else
-        let options: Data.WritingOptions = [.atomic]
+        try? data.write(to: url, options: .atomic)
         #endif
-        return (try? data.write(to: url, options: options)) != nil
     }
 }

@@ -1,6 +1,6 @@
 # Testing
 
-Nothing here has run on a real 3DS, iPhone or iPad yet. The numbers below come from the Azahar emulator, with the computer test sender on the same machine. An emulator's CPU, GPU and network speed are nothing like a real 3DS, so **they do not show whether the speed goals are met**.
+The apps install on a real 3DS and iPad (through E-Sign), and pairing works between them. Streaming has not been confirmed on real devices yet. The numbers below come from the Azahar emulator, with the computer test sender on the same machine. An emulator's CPU, GPU and network speed are nothing like a real 3DS, so **they do not show whether the speed goals are met**.
 
 ## Done without hardware
 

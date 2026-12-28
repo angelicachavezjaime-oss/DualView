@@ -15,13 +15,15 @@ final class AppModel: ObservableObject {
     /// Set when a link was opened from outside the app. It only fills in the form.
     @Published var pendingLink: PairingLink?
 
-    let canShareSettings = Store.shared.folder != nil
+    let hasGroup = Store.shared.group != nil
+    let hasExtension = BroadcastButton.PickerContainer.extensionID() != nil
+    @Published var linkWorks = true
     private var sender: Sender?
     private var attempt = UUID()
 
     init() {
         settings = Store.shared.loadSettings()
-        if settings.deviceName == "My iPhone or iPad" { settings.deviceName = UIDevice.current.name }
+        if settings.deviceName.isEmpty { settings.deviceName = UIDevice.current.name }
     }
 
     func open(_ url: URL) { pendingLink = PairingLink(url.absoluteString) }
@@ -31,6 +33,8 @@ final class AppModel: ObservableObject {
         return status.state != Int(DV_S_ENDED.rawValue)
     }
 
+    func cameForward() { linkWorks = Store.shared.openLink(settings) }
+    func wentAway() { Store.shared.closeLink() }
     func refreshStatus() { status = Store.shared.loadStatus() }
 
     // MARK: Pairing
