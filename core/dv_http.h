@@ -7,7 +7,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define DV_HTTP_CLIENTS 4
+#define DV_HTTP_CLIENTS 6
 #define DV_HTTP_BODY    (DV_MAX_FRAME + 8192)
 typedef struct {
     int fd, stage;                    // 0 headers, 1 waiting its turn, 2 body, 3 being handled, 4 replying

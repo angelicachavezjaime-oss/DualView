@@ -25,7 +25,7 @@ const waiting = new Map();
 function request(url, body) {
   return new Promise(resolve => {
     const id = ++calls, done = data => { clearTimeout(timer); waiting.delete(id); resolve(data); };
-    const timer = setTimeout(() => done(null), 4000);
+    const timer = setTimeout(() => { postMessage({ cancel: id }); done(null); }, 4000);
     waiting.set(id, done);
     postMessage({ request: id, url, body }, [body]);
   });
@@ -116,13 +116,25 @@ async function handshake(link, who, resume) {
   say("paired", { key: who.key });
 }
 
-const canvas = new OffscreenCanvas(16, 16), ctx = canvas.getContext("2d", { alpha: false });
+// The graphics chip can stop answering, for example while a game has it. Give a
+// picture two seconds, then switch to a canvas that lives in ordinary memory.
+let canvas, ctx, plain = false;
+function newCanvas() {
+  canvas = new OffscreenCanvas(16, 16);
+  ctx = canvas.getContext("2d", { alpha: false, willReadFrequently: plain });
+}
 async function picture(crop, quality) {
+  if (!canvas) newCanvas();
   const [x, y, w, h, ow, oh] = crop;
-  canvas.width = ow; canvas.height = oh;
+  if (canvas.width !== ow || canvas.height !== oh) { canvas.width = ow; canvas.height = oh; }
   ctx.imageSmoothingQuality = "medium";
   ctx.drawImage(latest, x, y, w, h, 0, 0, ow, oh);
-  return new Uint8Array(await (await canvas.convertToBlob({ type: "image/jpeg", quality: quality / 100 })).arrayBuffer());
+  let timer;
+  const late = new Promise((_, no) => (timer = setTimeout(() => no(new Error("picture took too long")), 2000)));
+  try {
+    const blob = await Promise.race([canvas.convertToBlob({ type: "image/jpeg", quality: quality / 100 }), late]);
+    return new Uint8Array(await Promise.race([blob.arrayBuffer(), late]));
+  } finally { clearTimeout(timer); late.catch(() => {}); }
 }
 function cropFor(view, w, h, overview) {
   wasm.view(view.mode, view.zoom, view.cx, view.cy, w, h, overview ? 1 : 0);
@@ -134,29 +146,44 @@ async function stream(link) {
   let id = 0, quality = 50, avg = 0, since = 0, delay = 0, rtt = 0, lastPing = 0, lastMap = 0, acked = 0;
   let tick = performance.now(), sentAt = 0;
   const flying = new Map();
+  let ready = [], making = false, broken = null, failures = 0;
+  const build = async overview => {
+    const w = latest.displayWidth, h = latest.displayHeight, mode = view.mode, crop = cropFor(view, w, h, overview), began = now();
+    const jpeg = await picture(crop, overview ? 40 : quality), msg = new Uint8Array(28 + jpeg.length), v = new DataView(msg.buffer);
+    if (msg.length + 16 > 160 * 1024) { quality = Math.max(20, quality - 15); dirty = true; return false; }
+    const n = ++id;
+    v.setUint32(0, n, true);
+    [w, h, ...crop].forEach((x, i) => v.setUint16(4 + i * 2, x, true));
+    msg[20] = mode; msg[21] = overview ? 1 : 0; msg[22] = overview ? 40 : quality; msg[23] = 30;
+    v.setUint16(24, Math.min(65535, delay), true);
+    msg.set(jpeg, 28);
+    ready.push({ msg, began, n });
+    return crop[2] < w || crop[3] < h;
+  };
+  const make = async t => {
+    const cropped = await build(false);
+    if (cropped && flying.size < 1 && t - lastMap > 2000) { lastMap = t; await build(true); }
+  };
   say("streaming");
   for (;;) {
+    let busy = false;
+    if (broken) throw broken;
     if (stopping) { link.queue(BYE, new Uint8Array([USER_STOPPED])); await link.exchange().catch(() => {}); throw new Ended(USER_STOPPED); }
     const t = performance.now();
     if (t - lastPing > 1000) { lastPing = t; const b = new Uint8Array(4); new DataView(b.buffer).setUint32(0, now(), true); link.queue(PING, b); }
-    const send = async (overview) => {
-      const w = latest.displayWidth, h = latest.displayHeight, crop = cropFor(view, w, h, overview), began = now();
-      const jpeg = await picture(crop, overview ? 40 : quality), msg = new Uint8Array(28 + jpeg.length), v = new DataView(msg.buffer);
-      if (msg.length + 16 > 160 * 1024) { quality = Math.max(20, quality - 15); return; }
-      v.setUint32(0, ++id, true);
-      [w, h, ...crop].forEach((n, i) => v.setUint16(4 + i * 2, n, true));
-      msg[20] = view.mode; msg[21] = overview ? 1 : 0; msg[22] = quality; msg[23] = 30;
-      v.setUint16(24, Math.min(65535, delay), true);
-      msg.set(jpeg, 28);
-      link.queue(FRAME, msg, 0, began);
-      flying.set(id, began);
-      return crop[2] < w || crop[3] < h;
-    };
-    let busy = false;
-    if (latest && !paused && flying.size < 2 && (fresh || dirty) && t - sentAt >= 30) {
-      fresh = dirty = false; busy = true; sentAt = t;
-      const cropped = await send(false);
-      if (cropped && flying.size < 2 && t - lastMap > 2000) { lastMap = t; await send(true); }
+    if (ready.length) {
+      for (const { msg, began, n } of ready) { link.queue(FRAME, msg, 0, began); flying.set(n, began); }
+      ready = []; busy = true;
+    }
+    for (const [n, began] of flying) if (((now() - began) >>> 0) > 3000) flying.delete(n); // never answered
+    if (latest && !paused && !making && flying.size < 2 && (fresh || dirty) && t - sentAt >= 30) {
+      fresh = dirty = false; sentAt = t; making = true;
+      make(t).then(() => { failures = 0; }, e => {
+        if (e instanceof Ended) { broken = e; return; }
+        console.warn("DualView picture problem:", e);
+        plain = true; canvas = null; dirty = true;
+        if (++failures > 5) broken = new Ended(INTERNAL);
+      }).finally(() => { making = false; wake(); });
     }
     const before = performance.now();
     await link.exchange();
@@ -186,12 +213,12 @@ async function stream(link) {
       say("stats", { fps: acked / s, delay, quality, kbps: link.sent / 1024 / s });
       acked = 0; link.sent = 0; tick = performance.now();
     }
-    if (!busy && !link.out.length) await Promise.race([sleep(flying.size ? 8 : 60), new Promise(r => (wake = r))]);
+    if (!busy && !link.out.length && !ready.length) await Promise.race([sleep(flying.size ? 8 : 60), new Promise(r => (wake = r))]);
   }
 }
 
-async function run(host, who) {
-  let resume = false, lostAt = 0, busyTries = 5;
+async function run(host, who, resume) {
+  let lostAt = 0, busyTries = 5;
   for (;;) {
     try {
       const link = new Link(host);
@@ -203,7 +230,7 @@ async function run(host, who) {
       if (stopping) e = new Ended(USER_STOPPED);
       if (resume && (e.code === LOST || e.code === BUSY)) {
         lostAt ||= performance.now();
-        if (performance.now() - lostAt < 30000) { say("reconnecting"); await sleep(1000); continue; }
+        if (performance.now() - lostAt < 30000) { say("reconnecting"); await sleep(500); continue; }
       } else if (!resume && e.code === BUSY && busyTries-- > 0) { await sleep(1200); continue; } // a page reload frees up in a few seconds
       if (!resume && e.code === LOST) e.code = UNREACHABLE;
       say("ended", { code: e.code, left: e.left, text: cstr(wasm.text(e.code)), fix: cstr(wasm.fix(e.code)) });
@@ -227,5 +254,5 @@ onmessage = async ({ data }) => {
   if (data.stop) { stopping = true; wake(); return; }
   await load();
   readFrames(data.readable);
-  run(data.host, { id: data.id, key: data.key, code: data.code });
+  run(data.host, { id: data.id, key: data.key, code: data.code }, !!data.resume);
 };

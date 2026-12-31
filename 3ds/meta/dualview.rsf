@@ -121,7 +121,7 @@ AccessControlInfo:
     - err:f
 SystemControlInfo:
   SaveDataSize: 0K
-  RemasterVersion: 4
+  RemasterVersion: 5
   StackSize: 0x10000
   Dependency:
     ac: 0x0004013000002402

@@ -73,6 +73,8 @@ static void parse(dv_http *h, int i, dv_server *s) {
 static void begin(dv_http *h, int i, dv_server *s) {
     dv_http_client *c = &h->cl[i];
     if (!h->open || strcmp(c->session, h->session)) {
+        // a new session from a page that gave up on its old one: don't make it wait
+        if (h->open && s->c.pipe == &h->pipe && dv_now_ms() - s->c.last_rx > 1500) dv_server_lost(s);
         h->pipe.in_len = h->pipe.in_pos = h->pipe.out_len = 0;
         if (!dv_server_attach(s, &h->pipe)) {
             static const uint8_t busy = 2;
@@ -100,6 +102,7 @@ static void serve(dv_http *h, int i, dv_server *s) {
         uint8_t *dst = c->stage ? h->pipe.in + c->got : (uint8_t *)c->hdr + c->hdr_len;
         uint32_t room = c->stage ? c->body_len - c->got : (uint32_t)sizeof c->hdr - 1 - c->hdr_len;
         if (!room) { hang_up(h, i); return; }
+        if (room > 8192) room = 8192;
         ssize_t n = recv(c->fd, dst, room, MSG_DONTWAIT);
         if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)) break;
         if (n <= 0) { hang_up(h, i); return; }
@@ -133,7 +136,8 @@ static void serve(dv_http *h, int i, dv_server *s) {
         c->sent += (uint32_t)n;
         if (c->sent == c->reply_len) { c->stage = 0; if (c->since) c->since = now; }
     }
-    if (now - c->since > 20000) hang_up(h, i);
+    // half a request, or one whose turn never came, must not block the next
+    if (now - c->since > (c->stage == 0 && !c->hdr_len ? 20000 : 2500)) hang_up(h, i);
 }
 
 void dv_http_tick(dv_http *h, dv_server *s) {

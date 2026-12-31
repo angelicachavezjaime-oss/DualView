@@ -269,6 +269,7 @@ void dv_server_tick(dv_server *s) {
     }
 }
 
+void dv_server_lost(dv_server *s) { if (s->step) end(s, DV_E_LOST); }
 void dv_server_net_down(dv_server *s) {
     if (s->step) end(s, DV_E_LOST);
     if (s->spare_fd >= 0) close(s->spare_fd);

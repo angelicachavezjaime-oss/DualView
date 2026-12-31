@@ -62,31 +62,55 @@ form.addEventListener("submit", async e => {
   const track = stream.getVideoTracks()[0];
   track.contentHint = "motion";
   preview.srcObject = stream;
-  const { readable } = new MediaStreamTrackProcessor({ track });
-  worker = new Worker("worker.js");
-  const mine = worker;
-  worker.onmessage = async ({ data }) => {
-    if (!data.request) { update(data, address); return; }
-    let answer = null;
-    try {
-      const r = await fetch(data.url, { method: "POST", body: data.body, headers: { "Content-Type": "text/plain" }, targetAddressSpace: "local", cache: "no-store" });
-      if (r.ok) answer = await r.arrayBuffer();
-    } catch {}
-    mine.postMessage({ answer: data.request, data: answer }, answer ? [answer] : []);
-  };
-  worker.onerror = () => finish("Something went wrong on this page. Reload it and try again.", true);
-  const key = known();
-  worker.postMessage({ host: address, id: new Uint8Array(saved.id), key: key && new Uint8Array(key), code: digits, readable }, [readable]);
+  begin(address, digits, false);
   form.hidden = true; live.hidden = false;
   show("Connecting", "");
 });
+
+let heard = 0, approved = false, restarts = 0;
+function begin(address, digits, resume) {
+  // a clone each time, so a stuck worker cannot hold on to the picture source
+  const track = stream.getVideoTracks()[0].clone(), { readable } = new MediaStreamTrackProcessor({ track });
+  const mine = worker = new Worker("worker.js"), calls = new Map();
+  mine.release = () => { mine.terminate(); track.stop(); calls.forEach(c => c.abort()); };
+  heard = performance.now();
+  mine.onmessage = async ({ data }) => {
+    if (mine !== worker) return;
+    heard = performance.now();
+    if (data.cancel) { calls.get(data.cancel)?.abort(); return; }
+    if (!data.request) { update(data, address); return; }
+    let answer = null;
+    const call = new AbortController();
+    calls.set(data.request, call);
+    try {
+      const r = await fetch(data.url, { method: "POST", body: data.body, headers: { "Content-Type": "text/plain" }, targetAddressSpace: "local", cache: "no-store", signal: call.signal });
+      if (r.ok) answer = await r.arrayBuffer();
+    } catch {}
+    calls.delete(data.request);
+    if (mine === worker) mine.postMessage({ answer: data.request, data: answer }, answer ? [answer] : []);
+  };
+  mine.onerror = () => { if (mine === worker) finish("Something went wrong on this page. Reload it and try again.", true); };
+  const key = saved.viewers[address];
+  mine.postMessage({ host: address, id: new Uint8Array(saved.id), key: key && new Uint8Array(key), code: digits, readable, resume }, [readable]);
+  mine.address = address;
+}
+// The worker reports at least once a second. If it goes quiet it is stuck, so start another.
+setInterval(() => {
+  if (!worker || !approved || performance.now() - heard < 3500) return;
+  console.warn("DualView worker stopped answering, restarting it");
+  const { address } = worker;
+  worker.release();
+  if (++restarts > 20) { finish("The browser keeps stopping the picture. Close other tabs, or share the whole screen instead of one window.", true); return; }
+  show("Reconnecting", "The browser stopped sending pictures. Starting again.");
+  begin(address, "", true);
+}, 1000);
 
 function show(title, detail) { $("state").textContent = title; if (detail !== undefined) $("detail").textContent = detail; }
 function update(m, address) {
   switch (m.state) {
     case "approval": show("Press A on the 3DS", "It's asking whether to show this computer."); break;
     case "paired": saved.viewers[address] = Array.from(m.key); store.set(saved); break;
-    case "streaming": show("Showing on your 3DS", ""); break;
+    case "streaming": approved = true; show("Showing on your 3DS", ""); break;
     case "paused": show("Frozen on the 3DS", "Press X on the 3DS to continue."); break;
     case "reconnecting": show("Reconnecting", "The Wi-Fi connection dropped. Trying for up to 30 seconds."); break;
     case "stats": if ($("state").textContent === "Showing on your 3DS") show("Showing on your 3DS", `${Math.round(m.fps)} pictures a second, ${m.delay} ms delay`); break;
@@ -97,11 +121,12 @@ function update(m, address) {
   }
 }
 function finish(text, bad) {
-  worker?.terminate(); worker = null;
+  worker?.release(); worker = null; approved = false; restarts = 0;
   stream?.getTracks().forEach(t => t.stop()); stream = null;
   preview.srcObject = null;
   live.hidden = true; form.hidden = false; go.disabled = false;
   code.value = "";
   refresh(); tell(text, bad);
 }
+addEventListener("pagehide", () => worker?.release());
 $("stop").addEventListener("click", () => { worker?.postMessage({ stop: true }); setTimeout(() => worker && finish("Sharing stopped."), 1500); });

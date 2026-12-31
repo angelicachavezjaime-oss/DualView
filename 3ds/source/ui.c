@@ -82,7 +82,7 @@ void ui_top(const ui_model *m) {
         }
         if (n->just_paired) { snprintf(b, sizeof b, "Paired with %s.", n->peer); text(30, 204, 0.55f, TEAL, 0, 0, b); }
         else if (m->low_battery) text(30, 204, 0.5f, WARN, 0, 0, "Low battery. Plug in the 3DS soon.");
-        else text(30, 204, 0.45f, MUTED, 0, 0, "Encrypted, and only on your own network.  v1.2.0");
+        else text(30, 204, 0.45f, MUTED, 0, 0, "Encrypted, and only on your own network.  v1.2.1");
         break;
     case DV_V_APPROVE:
         text(200, 66, 0.8f, INK, C2D_AlignCenter, 360, n->peer);
